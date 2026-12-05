@@ -30,9 +30,8 @@ jobs:
         uses: android-actions/setup-android@v3
        with:
           accept-android-sdk-licenses: true
-
       - name: Install Android packages
-        run: |
+        run:   
           sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" 
 
       - name: Install Android packages
