@@ -1,21 +1,18 @@
 
 package com.ahmet.walk
 
+import android.Manifest
 import android.app.Activity
 import android.os.Bundle
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.widget.*
 import android.graphics.Color
 import android.view.Gravity
-import android.widget.*
 
 class MainActivity : Activity() {
 
-    private var walking = false
-    private var distance = 0.0
-    private var seconds = 0
-
     private lateinit var status: TextView
-    private lateinit var distanceText: TextView
-    private lateinit var timeText: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,37 +33,83 @@ class MainActivity : Activity() {
 
         status = TextView(this).apply {
             text = "Yürüyüşe hazır!"
-            textSize = 18f
-            gravity = Gravity.CENTER
-        }
-
-        distanceText = TextView(this).apply {
-            text = "0.00 KM"
-            textSize = 38f
-            gravity = Gravity.CENTER
-        }
-
-        timeText = TextView(this).apply {
-            text = "00:00"
-            textSize = 24f
+            textSize = 19f
             gravity = Gravity.CENTER
         }
 
         val startButton = Button(this).apply {
             text = "YÜRÜYÜŞÜ BAŞLAT"
             setOnClickListener {
-                walking = !walking
-                status.text = if (walking) "Yürüyüş başladı!" else "Yürüyüş durduruldu."
-                text = if (walking) "YÜRÜYÜŞÜ BİTİR" else "YENİDEN BAŞLAT"
+                checkPermissionAndStart()
+            }
+        }
+
+        val stopButton = Button(this).apply {
+            text = "YÜRÜYÜŞÜ BİTİR"
+            setOnClickListener {
+                stopService(
+                    Intent(this@MainActivity,
+                    LocationTrackingService::class.java)
+                )
+                status.text = "Yürüyüş durduruldu."
             }
         }
 
         layout.addView(title)
         layout.addView(status)
-        layout.addView(distanceText)
-        layout.addView(timeText)
         layout.addView(startButton)
+        layout.addView(stopButton)
 
         setContentView(layout)
+    }
+
+    private fun checkPermissionAndStart() {
+        val fine = checkSelfPermission(
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        val coarse = checkSelfPermission(
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (fine || coarse) {
+            startWalking()
+        } else {
+            requestPermissions(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                ), 100
+            )
+        }
+    }
+
+    private fun startWalking() {
+        val intent = Intent(
+            this,
+            LocationTrackingService::class.java
+        )
+
+        startForegroundService(intent)
+        status.text = "GPS takip başladı!"
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(
+            requestCode, permissions, grantResults
+        )
+
+        if (requestCode == 100 &&
+            grantResults.any {
+                it == PackageManager.PERMISSION_GRANTED
+            }) {
+            startWalking()
+        } else {
+            status.text = "Konum izni verilmedi."
+        }
     }
 }
