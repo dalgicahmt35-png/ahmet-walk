@@ -104,3 +104,34 @@ These are upstream project figures, not guarantees for every resolution, checkpo
 ## Current implementation status
 
 The repository currently contains the web prototype, FastAPI starter endpoints, and ComfyUI status client. The human and object model integrations above are documented architecture candidates, not installed or running engines. No GPU runtime or hosted service has been provisioned.
+
+
+## Galaxy A17 mobile-first and remote-compute workflow
+
+The Android phone is the control panel; the PC is the inference workstation. The mobile browser UI should remain lightweight and responsive.
+
+### Remote access design
+
+- Preferred first setup: Tailscale on the PC and Galaxy A17, both signed into the same private tailnet.
+- Bind the FastAPI service to the PC's Tailscale interface or localhost behind a local reverse proxy; do not expose the API or ComfyUI port directly to the public internet.
+- Access the app from the phone using the PC's private Tailscale address and configured app port.
+- Keep ComfyUI reachable only from the backend / trusted private network. Do not expose ComfyUI's port to the internet.
+- Use an authentication layer for the app before enabling remote uploads or job controls. Add per-user access, upload limits, and job ownership checks.
+- For access when the PC is asleep or powered off, the app cannot generate. The PC must be awake, connected, and the inference service running.
+- A secure tunnel alternative may be considered later, but only with authentication and HTTPS; avoid unauthenticated public tunnels.
+
+### Mobile UX requirements
+
+- Mobile-first layout suitable for Galaxy A17 portrait screen.
+- Large touch targets, simple photo picker, upload progress, generation queue, estimated stage/status labels, and clear download/share actions.
+- Do not claim precise remaining time until benchmark data exists.
+- Show PC connection state and GPU engine state separately.
+- Provide clear errors if PC is offline, GPU memory is insufficient, or a model/workflow is missing.
+
+### Setup order
+
+1. Install the mobile UI and API on the PC.
+2. Connect the PC and phone through Tailscale private networking.
+3. Verify phone-to-PC health endpoint access.
+4. Add login/authentication and secure upload limits.
+5. Only then enable model execution and remote job submission.
