@@ -35,6 +35,22 @@ class WorkflowPreparationTests(unittest.TestCase):
         self.assertEqual(result["2"]["inputs"]["width"], 480)
         self.assertEqual(result["2"]["inputs"]["height"], 832)
 
+
+    def test_included_wan_api_workflows_have_expected_nodes_and_tokens(self):
+        workflow_dir = Path(__file__).resolve().parents[1] / "workflows"
+        required = {"UNETLoader", "CLIPLoader", "VAELoader", "LoadImage",
+                    "Wan22ImageToVideoLatent", "CLIPTextEncode", "KSampler",
+                    "VAEDecode", "CreateVideo", "SaveVideo"}
+        for filename in ("human_i2v_api.json", "object_i2v_api.json"):
+            with (workflow_dir / filename).open(encoding="utf-8") as handle:
+                workflow = __import__("json").load(handle)
+            classes = {node["class_type"] for node in workflow.values()}
+            self.assertTrue(required.issubset(classes), filename)
+            serialized = __import__("json").dumps(workflow)
+            for token in ("__IMAGE__", "__PROMPT__", "__SEED__",
+                          "__FRAMES__", "__WIDTH__", "__HEIGHT__"):
+                self.assertIn(token, serialized, filename)
+
     def test_missing_placeholder_is_rejected(self):
         workflow = {"1": {"inputs": {"text": "__UNSUPPORTED__"}}}
         result = self.client.prepare_workflow(
