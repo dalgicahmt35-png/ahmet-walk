@@ -177,17 +177,26 @@ class DiabetesTrackerActivity : Activity() {
         val records = readRecords()
         val cutoff = System.currentTimeMillis() - days * 86400000L
         var fasting = 0; var post = 0; var insulin = 0.0
+        val fastingValues = mutableListOf<Double>()
+        val postValues = mutableListOf<Double>()
         for (i in 0 until records.length()) {
             val r = records.optJSONObject(i) ?: continue
             if (r.optLong("date") < cutoff) continue
             if (r.optDouble("glucose", 0.0) > 0) {
-                if (r.optString("meal_state").contains("Açlık")) fasting++
-                if (r.optString("meal_state").contains("Tokluk")) post++
+                if (r.optString("meal_state").contains("Açlık")) { fasting++; fastingValues.add(r.optDouble("glucose")) }
+                if (r.optString("meal_state").contains("Tokluk")) { post++; postValues.add(r.optDouble("glucose")) }
             }
             if (r.has("units")) insulin += r.optDouble("units", 0.0)
         }
+        fun stats(label: String, values: List<Double>): String {
+            if (values.isEmpty()) return label + ": kayıt yok"
+            return label + " ort. " + String.format(Locale("tr","TR"), "%.1f", values.average()) +
+                " • min " + values.minOrNull() + " • max " + values.maxOrNull() + " mg/dL"
+        }
         chartBox.addView(TextView(this).apply {
-            text = "Bu dönemde: " + fasting + " açlık ölçümü  •  " + post + " tokluk ölçümü  •  " + String.format(Locale("tr","TR"), "%.1f", insulin) + " ünite kayıtlı insülin"
+            text = "Bu dönemde: " + fasting + " açlık • " + post + " tokluk ölçümü\n" +
+                stats("Açlık", fastingValues) + "\n" + stats("Tokluk", postValues) +
+                "\nKayıtlı insülin toplamı: " + String.format(Locale("tr","TR"), "%.1f", insulin) + " ünite"
             textSize = 12f; setTextColor(Color.DKGRAY); setPadding(0, dp(6), 0, 0)
         })
     }
