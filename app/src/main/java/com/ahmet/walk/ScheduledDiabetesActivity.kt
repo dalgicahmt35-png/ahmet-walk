@@ -86,6 +86,7 @@ class ScheduledDiabetesActivity : Activity() {
         selected.forEach { meal ->
             questions.add(meal to "glucose")
             questions.add(meal to "units")
+            questions.add(meal to "state")
         }
         answers.clear()
         savedMeals = 0
@@ -126,10 +127,10 @@ class ScheduledDiabetesActivity : Activity() {
         }
         current = questions.removeAt(0)
         val (meal, field) = current!!
-        val question = if (field == "glucose") {
-            "Hüseyin, $meal öğününde insülin öncesi kan şekerin kaç çıktı? Ölçmediysen ölçmedim diyebilirsin."
-        } else {
-            "$meal için kaç ünite insülin uyguladın? Uygulamadıysan veya hatırlamıyorsan söyle."
+        val question = when (field) {
+            "glucose" -> "Hüseyin, $meal kan şekeri ölçümün kaç çıktı? Ölçmediysen ölçmedim diyebilirsin."
+            "units" -> "$meal için kaç ünite insülin uyguladın? Uygulamadıysan veya hatırlamıyorsan söyle."
+            else -> "Bu ölçümü aç karnına mı, yemek sonrası mı yaptın? Aç veya tok diye cevap ver."
         }
         status.text = question
         speak(question) { handler.postDelayed({ listen() }, 700) }
@@ -161,7 +162,7 @@ class ScheduledDiabetesActivity : Activity() {
             return
         }
         answers[meal]?.set(field, raw.trim())
-        if (field == "units" && saveMeal(meal)) savedMeals++
+        if (field == "state" && saveMeal(meal)) savedMeals++
         speak("Not ettim.") { askNext() }
     }
 
@@ -171,8 +172,16 @@ class ScheduledDiabetesActivity : Activity() {
         val unitsText = values["units"].orEmpty()
         val glucose = firstNumber(glucoseText)
         val units = firstNumber(unitsText)
+        val stateText = values["state"].orEmpty().lowercase(Locale("tr", "TR"))
+        val mealState = when {
+            stateText.contains("aç") || stateText.contains("ac ") || stateText == "aç" || stateText == "ac" -> "Açlık ölçümü"
+            stateText.contains("tok") || stateText.contains("yemek sonrası") || stateText.contains("yemekten sonra") -> "Tokluk ölçümü"
+            else -> null
+        }
+        // Eksik veya anlaşılmayan ölçümü 0 olarak kaydetme; yanlış sağlık verisi oluşmasın.
+        if (glucose == null || glucose !in 20.0..800.0 || mealState == null) return false
+        if (units != null && units !in 0.0..300.0) return false
         val noteParts = mutableListOf("Sesli kayıt")
-        if (glucose == null) noteParts.add("Kan şekeri yanıtı: $glucoseText")
         if (units == null) noteParts.add("İnsülin yanıtı: $unitsText")
         val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
         val all = try { JSONArray(prefs.getString("diabetes_records", "[]")) } catch (_: Exception) { JSONArray() }
@@ -192,9 +201,9 @@ class ScheduledDiabetesActivity : Activity() {
             put("period", meal)
             put("glucose", glucose ?: 0.0)
             put("glucose_unit", "mg/dL")
-            put("meal_state", "Açlık ölçümü")
+            put("meal_state", mealState)
             put("insulin_type", "Sesli kayıt")
-            put("units", units ?: 0.0)
+            if (units != null) put("units", units)
             put("note", noteParts.joinToString(" | "))
             put("source", "voice")
         })
