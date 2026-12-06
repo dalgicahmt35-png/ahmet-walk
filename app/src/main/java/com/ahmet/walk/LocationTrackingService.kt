@@ -8,6 +8,8 @@ import android.location.Location
 import android.os.Build
 import android.os.IBinder
 import android.os.Looper
+import android.os.Handler
+import android.os.SystemClock
 import com.google.android.gms.location.*
 
 class LocationTrackingService : Service() {
@@ -15,11 +17,45 @@ class LocationTrackingService : Service() {
     private lateinit var client: FusedLocationProviderClient
     private lateinit var callback: LocationCallback
 
+    private val handler = Handler(Looper.getMainLooper())
+
     private var lastLocation: Location? = null
     private var totalDistance = 0f
+    private var startTime = 0L
+
+    private val timer = object : Runnable {
+        override fun run() {
+            val elapsed = (SystemClock.elapsedRealtime() - startTime) / 1000
+            val averageSpeed = if (elapsed > 0) {
+                (totalDistance / 1000f) / (elapsed / 3600f)
+            } else {
+                0f
+            }
+
+            getSharedPreferences("AhmetWalk", MODE_PRIVATE)
+                .edit()
+                .putFloat("distance_m", totalDistance)
+                .putLong("elapsed_seconds", elapsed)
+                .putFloat("speed_kmh", averageSpeed)
+                .apply()
+
+            handler.postDelayed(this, 1000)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
+
+        totalDistance = 0f
+        lastLocation = null
+        startTime = SystemClock.elapsedRealtime()
+
+        getSharedPreferences("AhmetWalk", MODE_PRIVATE)
+            .edit()
+            .putFloat("distance_m", 0f)
+            .putLong("elapsed_seconds", 0L)
+            .putFloat("speed_kmh", 0f)
+            .apply()
 
         client = LocationServices.getFusedLocationProviderClient(this)
 
@@ -49,6 +85,7 @@ class LocationTrackingService : Service() {
         }
 
         startTracking()
+        handler.post(timer)
     }
 
     private fun startTracking() {
@@ -82,9 +119,12 @@ class LocationTrackingService : Service() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(timer)
+
         if (::callback.isInitialized) {
             client.removeLocationUpdates(callback)
         }
+
         super.onDestroy()
     }
 
