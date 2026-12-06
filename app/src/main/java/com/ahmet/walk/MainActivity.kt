@@ -204,6 +204,8 @@ class MainActivity : Activity() {
             put("distance_km", distanceKm.toDouble())
             put("duration_seconds", durationSeconds)
             put("average_speed", averageSpeed.toDouble())
+            // Save a separate copy of this walk's GPS route in its history entry.
+            put("route_points", prefs.getString("route_points", "[]"))
         }
         history.put(session)
 
@@ -252,6 +254,10 @@ class MainActivity : Activity() {
                 setTextColor(Color.rgb(45, 65, 50))
                 setPadding(dp(12), dp(12), dp(12), dp(12))
                 setBackgroundColor(Color.WHITE)
+                isClickable = true
+                setOnClickListener {
+                    showHistoryRoute(session)
+                }
             }
             val params = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -286,41 +292,60 @@ class MainActivity : Activity() {
     }
 
     private fun updateRouteLine() {
-        val source = routeSource ?: return
-
         try {
             val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
-            val points = JSONArray(
-                prefs.getString("route_points", "[]")
-            )
+            val points = JSONArray(prefs.getString("route_points", "[]"))
+            drawRoutePoints(points, false)
+        } catch (_: Exception) {
+        }
+    }
 
-            if (points.length() < 2) return
+    private fun showHistoryRoute(session: JSONObject) {
+        try {
+            val points = JSONArray(session.optString("route_points", "[]"))
+            if (points.length() < 2) {
+                statusText.text = "Bu eski yürüyüş için rota kaydı bulunmuyor."
+                return
+            }
+            drawRoutePoints(points, true)
+            statusText.text = "Seçtiğin yürüyüşün rotası haritada gösteriliyor."
+        } catch (_: Exception) {
+            statusText.text = "Bu yürüyüşün rotası açılamadı."
+        }
+    }
 
+    private fun drawRoutePoints(points: JSONArray, moveCamera: Boolean) {
+        val source = routeSource ?: return
+        if (points.length() < 2) return
+
+        try {
             val coordinates = JSONArray()
-
             for (i in 0 until points.length()) {
                 val point = points.getJSONObject(i)
-
-                val coordinate = JSONArray()
-                coordinate.put(point.getDouble("lon"))
-                coordinate.put(point.getDouble("lat"))
-
-                coordinates.put(coordinate)
+                coordinates.put(JSONArray().apply {
+                    put(point.getDouble("lon"))
+                    put(point.getDouble("lat"))
+                })
             }
 
             val geometry = JSONObject().apply {
                 put("type", "LineString")
                 put("coordinates", coordinates)
             }
-
             val feature = JSONObject().apply {
                 put("type", "Feature")
                 put("geometry", geometry)
                 put("properties", JSONObject())
             }
-
             source.setGeoJson(feature.toString())
 
+            if (moveCamera) {
+                val last = points.getJSONObject(points.length() - 1)
+                mapLibreMap?.cameraPosition = CameraPosition.Builder()
+                    .target(LatLng(last.getDouble("lat"), last.getDouble("lon")))
+                    .zoom(15.0)
+                    .build()
+            }
         } catch (_: Exception) {
         }
     }
