@@ -25,7 +25,9 @@ class LocationTrackingService : Service() {
 
     private val timer = object : Runnable {
         override fun run() {
-            val elapsed = (SystemClock.elapsedRealtime() - startTime) / 1000
+            val elapsed =
+                (SystemClock.elapsedRealtime() - startTime) / 1000
+
             val averageSpeed = if (elapsed > 0) {
                 (totalDistance / 1000f) / (elapsed / 3600f)
             } else {
@@ -92,17 +94,43 @@ class LocationTrackingService : Service() {
         val request = LocationRequest.Builder(
             Priority.PRIORITY_HIGH_ACCURACY,
             3000L
-        ).setMinUpdateDistanceMeters(3f).build()
+        ).setMinUpdateDistanceMeters(2f).build()
 
         callback = object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {
                 for (location in result.locations) {
-                    lastLocation?.let {
-                        val distance = it.distanceTo(location)
-                        if (distance in 3f..100f) {
+
+                    // GPS doğruluğu zayıfsa konumu kullanma.
+                    if (!location.hasAccuracy() || location.accuracy > 15f) {
+                        continue
+                    }
+
+                    val previous = lastLocation
+
+                    if (previous != null) {
+                        val distance = previous.distanceTo(location)
+                        val seconds =
+                            (location.elapsedRealtimeNanos -
+                             previous.elapsedRealtimeNanos) / 1_000_000_000f
+
+                        val measuredSpeed = if (location.hasSpeed()) {
+                            location.speed
+                        } else if (seconds > 0f) {
+                            distance / seconds
+                        } else {
+                            0f
+                        }
+
+                        // Çok küçük GPS oynamalarını ve ani sıçramaları ele.
+                        if (distance >= 2f &&
+                            distance <= 20f &&
+                            measuredSpeed >= 0.6f &&
+                            measuredSpeed <= 5f
+                        ) {
                             totalDistance += distance
                         }
                     }
+
                     lastLocation = location
                 }
             }
