@@ -103,7 +103,7 @@ class ComfyUIClient:
             "__IMAGE__": uploaded_image,
             "__PROMPT__": prompt,
             "__SEED__": secrets.randbelow(2**32),
-            "__FRAMES__": duration_seconds * 16 + 1,
+            "__FRAMES__": duration_seconds * 24 + 1,
             "__WIDTH__": width,
             "__HEIGHT__": height,
         }
