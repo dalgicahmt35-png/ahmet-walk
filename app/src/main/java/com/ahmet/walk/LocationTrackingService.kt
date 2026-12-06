@@ -24,6 +24,9 @@ class LocationTrackingService : Service() {
     private var lastLocation: Location? = null
     private var totalDistance = 0f
     private var startTime = 0L
+    private var sessionStartWallTime = 0L
+    private var autoTracking = false
+    private var sessionSaved = false
 
     private val prefs by lazy {
         getSharedPreferences("AhmetWalk", MODE_PRIVATE)
@@ -78,17 +81,6 @@ class LocationTrackingService : Service() {
     override fun onCreate() {
         super.onCreate()
 
-        totalDistance = 0f
-        lastLocation = null
-        startTime = SystemClock.elapsedRealtime()
-
-        prefs.edit()
-            .putFloat("distance_m", 0f)
-            .putLong("elapsed_seconds", 0L)
-            .putFloat("speed_kmh", 0f)
-            .putString("route_points", "[]")
-            .apply()
-
         client = LocationServices.getFusedLocationProviderClient(this)
 
         val channel = NotificationChannel(
@@ -118,6 +110,46 @@ class LocationTrackingService : Service() {
 
         startTracking()
         handler.post(timer)
+    }
+
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        autoTracking = intent?.getBooleanExtra("auto_tracking", false)
+            ?: prefs.getBoolean("auto_walk_active", false)
+        totalDistance = 0f
+        lastLocation = null
+        startTime = SystemClock.elapsedRealtime()
+        sessionStartWallTime = System.currentTimeMillis()
+        sessionSaved = false
+        prefs.edit()
+            .putFloat("distance_m", 0f)
+            .putLong("elapsed_seconds", 0L)
+            .putFloat("speed_kmh", 0f)
+            .putString("route_points", "[]")
+            .putLong("active_walk_started_at", sessionStartWallTime)
+            .putBoolean("walk_service_active", true)
+            .apply()
+        return START_STICKY
+    }
+
+    private fun saveAutomaticSession() {
+        if (!autoTracking || sessionSaved || totalDistance <= 0f) return
+        sessionSaved = true
+        val elapsed = ((SystemClock.elapsedRealtime() - startTime) / 1000L).coerceAtLeast(0L)
+        val history = try { JSONArray(prefs.getString("walk_history", "[]")) } catch (_: Exception) { JSONArray() }
+        val entry = JSONObject().apply {
+            put("date", sessionStartWallTime)
+            put("distance_km", totalDistance / 1000.0)
+            put("duration_seconds", elapsed)
+            put("average_speed", if (elapsed > 0) (totalDistance / 1000.0) / (elapsed / 3600.0) else 0.0)
+            put("route_points", prefs.getString("route_points", "[]"))
+            put("automatic", true)
+        }
+        history.put(entry)
+        val trimmed = JSONArray()
+        val first = (history.length() - 30).coerceAtLeast(0)
+        for (i in first until history.length()) trimmed.put(history.getJSONObject(i))
+        prefs.edit().putString("walk_history", trimmed.toString()).commit()
     }
 
     private fun startTracking() {
@@ -180,6 +212,8 @@ class LocationTrackingService : Service() {
     }
 
     override fun onDestroy() {
+        saveAutomaticSession()
+        prefs.edit().putBoolean("walk_service_active", false).apply()
         handler.removeCallbacks(timer)
 
         if (::callback.isInitialized) {
