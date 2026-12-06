@@ -245,7 +245,7 @@ class MainActivity : Activity() {
             val speed = session.optDouble("average_speed", 0.0)
 
             val item = TextView(this).apply {
-                text = "$date\\nMesafe: %.2f km   Süre: %02d:%02d:%02d   Hız: %.1f km/sa".format(
+                text = "$date\nMesafe: %.2f km   Süre: %02d:%02d:%02d   Hız: %.1f km/sa".format(
                     Locale("tr", "TR"), distance, hours, minutes, seconds, speed
                 )
                 textSize = 14f
