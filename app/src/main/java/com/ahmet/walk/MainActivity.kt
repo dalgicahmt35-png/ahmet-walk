@@ -7,6 +7,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.speech.tts.TextToSpeech
+import java.util.Locale
+import kotlin.math.roundToInt
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.widget.*
@@ -46,6 +49,10 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var isWalking = false
     private var startTime = 0L
+    private var textToSpeech: TextToSpeech? = null
+    private var speechReady = false
+    private var pendingSpeech: String? = null
+    private var lastAnnouncedHundredMeters = 0
 
     private val updater = object : Runnable {
         override fun run() {
@@ -65,11 +72,20 @@ class MainActivity : Activity() {
             )
 
             val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
-            val distance = prefs.getFloat("distance_m", 0f) / 1000f
+            val distanceMeters = prefs.getFloat("distance_m", 0f)
+            val distance = distanceMeters / 1000f
             val speed = prefs.getFloat("speed_kmh", 0f)
 
-            distanceText.text = String.format("%.2f km", distance)
-            speedText.text = String.format("%.1f km/sa", speed)
+            distanceText.text = String.format(Locale("tr", "TR"), "%.2f km", distance)
+            speedText.text = String.format(Locale("tr", "TR"), "%.1f km/sa", speed)
+
+            val completedHundreds = (distanceMeters / 100f).toInt()
+            if (completedHundreds > lastAnnouncedHundredMeters) {
+                lastAnnouncedHundredMeters = completedHundreds
+                val announcedDistance = completedHundreds * 100
+                val estimatedSteps = (announcedDistance / 0.75f).roundToInt()
+                speak("Harika! $announcedDistance metre yürüdünüz. Yaklaşık $estimatedSteps adım attınız.")
+            }
 
             handler.postDelayed(this, 1000)
         }
@@ -79,6 +95,17 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         MapLibre.getInstance(this)
+
+        textToSpeech = TextToSpeech(this) { status ->
+            speechReady = status == TextToSpeech.SUCCESS
+            if (speechReady) {
+                textToSpeech?.language = Locale("tr", "TR")
+                pendingSpeech?.let {
+                    textToSpeech?.speak(it, TextToSpeech.QUEUE_ADD, null, "ahmet-walk-pending")
+                    pendingSpeech = null
+                }
+            }
+        }
 
         mapView = MapView(this)
         mapView.onCreate(savedInstanceState)
@@ -140,6 +167,12 @@ class MainActivity : Activity() {
                     val distanceKm = prefs.getFloat("distance_m", 0f) / 1000f
                     val averageSpeed = prefs.getFloat("speed_kmh", 0f)
                     saveWalkingSession(distanceKm, elapsed, averageSpeed)
+
+                    val finalDistanceMeters = prefs.getFloat("distance_m", 0f)
+                    val finalSteps = (finalDistanceMeters / 0.75f).roundToInt()
+                    speak("Yürüyüş sona erdi. Toplam %.2f kilometre yürüdünüz. Yaklaşık %d adım attınız.".format(
+                        Locale("tr", "TR"), distanceKm, finalSteps
+                    ))
 
                     isWalking = false
                     handler.removeCallbacks(updater)
@@ -430,6 +463,14 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun speak(message: String) {
+        if (speechReady) {
+            textToSpeech?.speak(message, TextToSpeech.QUEUE_ADD, null, "ahmet-walk-${System.currentTimeMillis()}")
+        } else {
+            pendingSpeech = message
+        }
+    }
+
     private fun dp(value: Int): Int {
         return (value * resources.displayMetrics.density).toInt()
     }
@@ -484,7 +525,9 @@ class MainActivity : Activity() {
 
             startTime = SystemClock.elapsedRealtime()
             isWalking = true
+            lastAnnouncedHundredMeters = 0
 
+            speak("Yürüyüş başlatıldı. İyi yürüyüşler!")
             statusText.text = "GPS takip başladı!"
             handler.removeCallbacks(updater)
             handler.post(updater)
@@ -550,6 +593,8 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         handler.removeCallbacks(updater)
+        textToSpeech?.stop()
+        textToSpeech?.shutdown()
         mapView.onDestroy()
         super.onDestroy()
     }
