@@ -31,6 +31,7 @@ class ScheduledDiabetesActivity : Activity() {
     private var current: Pair<String, String>? = null
     private val answers = mutableMapOf<String, MutableMap<String, String>>()
     private var started = false
+    private var savedMeals = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -87,6 +88,7 @@ class ScheduledDiabetesActivity : Activity() {
             questions.add(meal to "units")
         }
         answers.clear()
+        savedMeals = 0
         selected.forEach { answers[it] = mutableMapOf() }
         try {
             recognizer?.destroy()
@@ -118,8 +120,8 @@ class ScheduledDiabetesActivity : Activity() {
         if (questions.isEmpty()) {
             current = null
             started = false
-            status.text = "Sesli kontrol tamamlandı. Yanıtlar diyabet günlüğüne kaydedildi."
-            speak("Kontrol tamamlandı. Yanıtları diyabet günlüğüne kaydettim.")
+            status.text = if (savedMeals == 0) "Kontrol bitti ancak kayıt doğrulanamadı. Lütfen geçmişi kontrol et." else "Kontrol tamamlandı. $savedMeals öğün kaydı telefona kaydedildi."
+            speak(if (savedMeals == 0) "Kontrol bitti ancak kayıt doğrulanamadı. Lütfen geçmişi kontrol et." else "$savedMeals öğün kaydı telefona kaydettim.")
             return
         }
         current = questions.removeAt(0)
@@ -159,12 +161,12 @@ class ScheduledDiabetesActivity : Activity() {
             return
         }
         answers[meal]?.set(field, raw.trim())
-        if (field == "units") saveMeal(meal)
+        if (field == "units" && saveMeal(meal)) savedMeals++
         speak("Not ettim.") { askNext() }
     }
 
-    private fun saveMeal(meal: String) {
-        val values = answers[meal] ?: return
+    private fun saveMeal(meal: String): Boolean {
+        val values = answers[meal] ?: return false
         val glucoseText = values["glucose"].orEmpty()
         val unitsText = values["units"].orEmpty()
         val glucose = firstNumber(glucoseText)
@@ -196,7 +198,18 @@ class ScheduledDiabetesActivity : Activity() {
             put("note", noteParts.joinToString(" | "))
             put("source", "voice")
         })
-        prefs.edit().putString("diabetes_records", kept.toString()).apply()
+        val recordId = System.currentTimeMillis()
+        val last = kept.optJSONObject(kept.length() - 1)
+        last?.put("id", recordId)
+        last?.put("date", recordId)
+        val committed = prefs.edit().putString("diabetes_records", kept.toString()).commit()
+        if (!committed) return false
+        val check = try { JSONArray(prefs.getString("diabetes_records", "[]")) } catch (_: Exception) { JSONArray() }
+        for (i in 0 until check.length()) {
+            val saved = check.optJSONObject(i) ?: continue
+            if (saved.optLong("id") == recordId && saved.optString("period") == meal) return true
+        }
+        return false
     }
 
     private fun firstNumber(value: String): Double? {
