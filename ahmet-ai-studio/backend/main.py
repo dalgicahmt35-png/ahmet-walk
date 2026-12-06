@@ -94,7 +94,7 @@ async def create_job(
     engine = await comfy.status()
     if not engine["available"]:
         raise HTTPException(status_code=503, detail="Video üretim bilgisayarı şu anda çevrimdışı veya ComfyUI çalışmıyor.")
-    if not engine["workflow_configured"]:
+    if not engine.get("workflows", {}).get(mode, False):
         raise HTTPException(
             status_code=503,
             detail=f"{mode} modu için doğrulanmış ComfyUI workflow dosyası henüz kurulmadı.",
