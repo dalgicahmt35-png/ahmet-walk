@@ -182,7 +182,7 @@ class DiabetesTrackerActivity : Activity() {
         }
 
         grouped.keys.sortedDescending().forEach { dayKey ->
-            val dayRecords = grouped[dayKey].orEmpty().sortedByDescending { it.optLong("date") }
+            val dayRecords = grouped[dayKey].orEmpty()
             val dayTimestamp = dayDates[dayKey] ?: return@forEach
             recordsBox.addView(TextView(this).apply {
                 text = dayFormat.format(Date(dayTimestamp)).replaceFirstChar { it.uppercase(Locale("tr", "TR")) }
@@ -192,12 +192,18 @@ class DiabetesTrackerActivity : Activity() {
                 setPadding(dp(4), dp(12), dp(4), dp(8))
             })
 
-            dayRecords.forEach { r ->
-                val row = TextView(this).apply {
-                    text = buildString {
+            periods.forEach { period ->
+                val r = dayRecords
+                    .filter { it.optString("period") == period }
+                    .maxByOrNull { it.optLong("date") }
+
+                val rowText = if (r == null) {
+                    "$period\nHenüz ölçülmedi"
+                } else {
+                    buildString {
                         append(dateFormat.format(Date(r.optLong("date"))))
                         append("  •  ")
-                        append(r.optString("period"))
+                        append(period)
                         append("\nKan şekeri: ")
                         append(if (r.optDouble("glucose", 0.0) > 0) r.optDouble("glucose", 0.0).toString() else "Yanıt alınmadı")
                         if (r.optDouble("glucose", 0.0) > 0) append(" mg/dL")
@@ -211,8 +217,12 @@ class DiabetesTrackerActivity : Activity() {
                         if (r.optDouble("units", 0.0) > 0) append(" ünite")
                         if (r.optString("note").isNotBlank()) append("\nNot: ").append(r.optString("note"))
                     }
+                }
+
+                val row = TextView(this).apply {
+                    text = rowText
                     textSize = 13f
-                    setTextColor(Color.rgb(45, 65, 50))
+                    setTextColor(if (r == null) Color.GRAY else Color.rgb(45, 65, 50))
                     setPadding(dp(10), dp(10), dp(10), dp(10))
                     background = android.graphics.drawable.GradientDrawable().apply {
                         setColor(Color.WHITE)
