@@ -667,8 +667,16 @@ class MainActivity : Activity() {
 
     private fun handleAssistantAnswer(answer: String) {
         if (!voiceAssistantActive || !isWalking) return
-        val normalized = answer.lowercase(Locale("tr", "TR"))
-        statusText.text = if (answer.isBlank()) "Yanıt algılanamadı; tekrar dinlenecek." else "Hüseyin'in yanıtı alındı."
+        val cleanAnswer = answer.trim()
+        val normalized = cleanAnswer.lowercase(Locale("tr", "TR"))
+        if (cleanAnswer.isBlank()) {
+            statusText.text = "Yanıt anlaşılmadı; soru tekrar sorulacak."
+            assistantQuestionQueue.add(0, assistantCurrentQuestion)
+            assistantHandler.postDelayed({ askNextAssistantQuestion() }, 700)
+            return
+        }
+
+        statusText.text = "Hüseyin'in yanıtı alındı."
         val emergencyWords = listOf(
             "kötü hissediyorum", "kendimi kötü", "iyi hissetmiyorum", "iyi değilim", "çok kötüyüm",
             "başım dönüyor", "baş dönmesi", "bayıl", "fenalaştım", "çok halsiz", "titriyorum",
@@ -678,13 +686,47 @@ class MainActivity : Activity() {
             normalized in listOf("evet", "evet var", "var", "biraz", "çok", "hepsi var")
         if (emergencyWords.any { normalized.contains(it) } || positiveSymptomAnswer) {
             stopVoiceAssistant()
-            speak("Hüseyin, yürüyüşü hemen durdur ve güvenli bir yere otur. Bilincin açık ve rahatça yutabiliyorsan şekerli bir şey tüket ve su iç. Belirtiler ağırsa veya geçmiyorsa 112'yi ara. Acil iletişim ekranı açılıyor.")
+            speak("Hüseyin, yürüyüşü hemen durdur ve güvenli bir yere otur. Bilincin açık ve rahatça yutabiliyorsan kendi sağlık planındaki hızlı etkili şekeri kullan. Bilincin bulanıksa veya yutamıyorsan ağızdan yiyecek ya da içecek alma. Belirtiler ağırsa veya geçmiyorsa 112'yi ara. Acil iletişim ekranı açılıyor.")
             assistantHandler.postDelayed({
                 showEmergencyDialog("Hüseyin kendisini iyi hissetmediğini söyledi.")
-            }, 3500)
+            }, 5000)
             return
         }
-        assistantHandler.postDelayed({ askNextAssistantQuestion() }, 1200)
+
+        val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
+        val key = when {
+            assistantCurrentQuestion.contains("kan şekerin kaç çıktı") -> "morning_glucose"
+            assistantCurrentQuestion.contains("kaç ünite insülin") -> "morning_insulin_units"
+            assistantCurrentQuestion.contains("şekerli bir yiyecek") -> "fast_sugar_available"
+            assistantCurrentQuestion.contains("ölçebildiysen") -> "current_glucose"
+            assistantCurrentQuestion.contains("nasıl hissediyorsun") -> "wellbeing"
+            else -> "other_answer"
+        }
+        prefs.edit()
+            .putString(key, cleanAnswer)
+            .putLong(key + "_time", System.currentTimeMillis())
+            .apply()
+
+        val reply = when {
+            key == "morning_glucose" || key == "current_glucose" ->
+                "Kan şekeri yanıtını not ettim: $cleanAnswer. Ölçüm sonucunu kendi doktorunun belirlediği plana göre değerlendir; ben insülin dozu veya tedavi kararı veremem."
+            key == "morning_insulin_units" ->
+                "Sabah insülin miktarını not ettim: $cleanAnswer. İnsülin dozunu değiştirme; doktorunun verdiği plana uy."
+            key == "fast_sugar_available" && listOf("hayır", "yok", "yanımda değil").any { normalized.contains(it) } ->
+                "Yanında hızlı şeker olmadığını not ettim. Yürüyüşe devam etmeden önce güvenli şekilde hızlı etkili şeker temin et ve sağlık ekibinin önerdiği hazırlık planına uy."
+            key == "fast_sugar_available" ->
+                "Yanında şekerli yiyecek veya içecek olduğunu not ettim. Gerektiğinde kendi sağlık planına göre kullan."
+            key == "wellbeing" ->
+                if (listOf("iyiyim", "iyi", "normal", "gayet iyi", "sorun yok").any { normalized.contains(it) })
+                    "İyi hissetmene sevindim Hüseyin. Kendini takip etmeye devam et; herhangi bir belirti olursa hemen söyle."
+                else
+                    "Nasıl hissettiğini not ettim Hüseyin. Bir rahatsızlık başlarsa yürüyüşü durdurup güvenli bir yere otur ve yardım iste."
+            else -> "Cevabını not ettim Hüseyin. Teşekkür ederim."
+        }
+        statusText.text = "Asistan: $reply"
+        if (speechReady) textToSpeech?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "health-reply")
+        val waitMs = (reply.length * 55L + 900L).coerceAtLeast(2200L)
+        assistantHandler.postDelayed({ askNextAssistantQuestion() }, waitMs)
     }
 
     private fun stopVoiceAssistant() {
