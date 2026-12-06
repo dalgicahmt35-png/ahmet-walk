@@ -182,7 +182,7 @@ class ScheduledDiabetesActivity : Activity() {
             val old = all.optJSONObject(i) ?: continue
             val oldDate = old.optLong("date")
             val sameDay = oldDate >= today && oldDate < today + 24L * 60L * 60L * 1000L
-            if (!(sameDay && old.optString("period") == meal && old.optString("source") == "voice")) kept.put(old)
+            if (!(sameDay && old.optString("period") == meal)) kept.put(old)
         }
         kept.put(JSONObject().apply {
             put("id", System.currentTimeMillis())
