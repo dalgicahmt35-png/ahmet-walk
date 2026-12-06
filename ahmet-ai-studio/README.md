@@ -23,6 +23,12 @@ FastAPI backend artık:
 
 İlk çalışan uçtan uca test 5 saniyeyle sınırlandırılmıştır. 10/30/60 saniye seçenekleri arayüzde görünse de API şu aşamada yalnızca 5 saniyelik test kabul eder. Uzun video sahneleme ve FFmpeg birleştirme sonraki aşamadır.
 
+## Ücretsiz Google Colab GPU kurulumu
+
+İlk gerçek video denemesi için [Ahmet AI Studio Colab defterini](colab/Ahmet_AI_Studio_Colab.ipynb) Google Colab'de aç. GPU çalışma zamanını seçip hücreleri sırayla çalıştır. Defter ComfyUI'yi, FastAPI backend'i ve Wan 2.2 TI2V 5B model dosyalarını kurar; uygulamayı Colab'ın oturum korumalı port penceresinde açar. İlk model indirmesi yaklaşık 17 GB'tır. Ücretsiz GPU erişimi garanti edilmez ve oturum geçicidir.
+
+İlk sürümde insan ve makine modları aynı genel Wan 2.2 5B image-to-video motorunu kullanır; özel Wan-Animate insan hareket aktarımı ve CAD tabanlı tam geometrik makine animasyonu henüz entegre değildir. Yalnızca 5 saniyelik deneme açıktır.
+
 ## Çalıştırma
 
 Backend:
