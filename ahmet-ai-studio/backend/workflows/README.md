@@ -1,43 +1,47 @@
 # ComfyUI workflow installation
 
-The API now accepts an uploaded photo, motion prompt, mode, aspect ratio and a 5-second test duration, then submits a ComfyUI API-format workflow and polls its output.
+Two real **ComfyUI API-format** workflow graphs are included in this folder:
 
-## Required workflow files
+- `human_i2v_api.json`
+- `object_i2v_api.json`
 
-Export two **API format** workflows from ComfyUI and save them as:
+Both use the official native Wan 2.2 TI2V 5B model and ComfyUI core nodes. The human/object distinction currently comes from mode-specific negative prompts; this is a shared general image-to-video model, **not** a specialized Wan-Animate character-transfer model. Do not expect perfect identity preservation or engineering-grade geometry from one photo.
 
-- `human_i2v_api.json` — human/character animation workflow.
-- `object_i2v_api.json` — object/machine image-to-video workflow.
+## Model files
 
-The files are intentionally not fabricated: ComfyUI node IDs and inputs differ by model and custom-node versions. A made-up graph would fail at runtime and could mislead the user.
+The official ComfyUI model package requires these files:
 
-## Required placeholders
+| File | ComfyUI folder |
+|---|---|
+| `wan2.2_ti2v_5B_fp16.safetensors` | `models/diffusion_models` |
+| `umt5_xxl_fp8_e4m3fn_scaled.safetensors` | `models/text_encoders` |
+| `wan2.2_vae.safetensors` | `models/vae` |
 
-Use these exact placeholder values in the relevant node inputs of each exported workflow:
+The included Colab notebook downloads these files automatically from the public Comfy-Org Hugging Face repositories.
 
-| Placeholder | Meaning | JSON value type |
-|---|---|---|
-| `__IMAGE__` | Uploaded image filename for Load Image node | string |
-| `__PROMPT__` | Positive motion prompt | string |
-| `__SEED__` | Random seed | integer |
-| `__FRAMES__` | Number of frames (5 seconds at 16 fps = 81) | integer |
-| `__WIDTH__` | Width for selected aspect ratio | integer |
-| `__HEIGHT__` | Height for selected aspect ratio | integer |
+## Run from Google Colab
 
-The backend replaces these placeholders recursively while preserving integer input types. If a workflow contains any placeholder that remains unresolved, the request is rejected.
+Open `colab/Ahmet_AI_Studio_Colab.ipynb` in Google Colab, select **Runtime → Change runtime type → GPU**, then run the cells from top to bottom. The notebook clones this branch, installs ComfyUI and the backend, downloads model weights, starts both services, and opens the mobile PWA through Colab's authenticated port proxy.
 
-## Workflow choice
+A GPU runtime is required. The Wan 2.2 5B workflow is documented by ComfyUI as able to fit with native offloading on an 8 GB VRAM GPU, but actual speed and success depend on the GPU, RAM, disk and current Colab availability. Free GPU access is not guaranteed. The first model download is large (roughly 17 GB total) and the Colab runtime is temporary.
 
-- Human workflow: use a tested character-animation / image-to-video graph that accepts a reference image and a motion prompt. Wan-Animate is a candidate, but its exact installation and graph must be validated against the current ComfyUI custom-node and model versions.
-- Object workflow: use a tested image-to-video graph with low motion strength and explicit geometry-preservation instructions. For exact mechanical motion, a CAD/3D source and Blender animation are preferable to generative video.
+## API placeholders
 
-## Test before production
+The backend replaces these values recursively before queueing a job:
 
-1. Start ComfyUI on a GPU-capable host with its API enabled.
-2. Run each workflow directly in ComfyUI with a sample image.
-3. Confirm it saves an MP4/WebM/MOV/MKV video in ComfyUI output.
-4. Export API format, add placeholders, and save the files above.
-5. Start the FastAPI backend and check `GET /api/engine/status`.
-6. Submit a 5-second test from the mobile app.
+| Placeholder | Meaning |
+|---|---|
+| `__IMAGE__` | Uploaded ComfyUI image filename |
+| `__PROMPT__` | User's motion prompt |
+| `__SEED__` | Random integer seed |
+| `__FRAMES__` | Duration × 24 fps + 1 |
+| `__WIDTH__`, `__HEIGHT__` | Selected aspect-ratio dimensions |
 
-Only the first 5-second test is enabled by the API. Longer clips require tested multi-shot orchestration and FFmpeg assembly, which is not enabled yet.
+The API currently allows only a 5-second proof-of-quality clip. Long-form 10–60 second scene assembly is not enabled yet.
+
+## Quality and privacy
+
+- Use non-sensitive test photos first.
+- The Colab runtime and its temporary files disappear when the session ends.
+- Do not share the Colab session or proxy URL.
+- Generative video can alter faces, hands, logos and rigid object geometry. For exact mechanical animation, use the original CAD/3D model in Blender instead.
