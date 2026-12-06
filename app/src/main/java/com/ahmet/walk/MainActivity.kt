@@ -8,7 +8,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.speech.tts.TextToSpeech
-import java.util.Locale
 import kotlin.math.roundToInt
 import android.content.Intent
 import android.content.pm.PackageManager
