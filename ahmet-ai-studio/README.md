@@ -1,50 +1,69 @@
 # Ahmet AI Studio
 
-Galaxy A17 öncelikli, telefonda uygulama gibi kullanılabilen fotoğraftan video stüdyosu.
+Galaxy A17 öncelikli, fotoğraftan komutla hareketli video üretmek üzere geliştirilen mobil web stüdyosu.
 
-## Mobil sürüm: 0.3.0
+## Mobil arayüz
 
-- Telefon ekranı için mobil öncelikli tasarım ve büyük dokunma alanları
-- Android ana ekrana eklenebilen PWA manifesti ve uygulama ikonu
-- Uygulama kabuğu için temel çevrimdışı önbellek
-- Fotoğraf galerisi üzerinden JPG, PNG ve WEBP seçimi (15 MB sınırı)
+- Android / Galaxy A17 için mobil öncelikli arayüz ve PWA altyapısı
+- Galeriden JPG, PNG, WEBP yükleme (15 MB sınırı)
 - İnsan ve makine/nesne için ayrı üretim modları
-- İki moda özel hareket önerileri
-- Dikey, yatay ve kare çıktı seçenekleri; 5–60 saniye hedef süre
-- Kaynak görsel ve proje ayarlarının önizlemesi
+- Hareket komutu, en-boy oranı ve süre seçimi
+- Backend'e fotoğraf gönderme, üretim kuyruğunu izleme, MP4 oynatma ve kaydetme
 
-## Önemli: telefon ve video üretimi
+## Video üretim API'si (0.4 geliştirme sürümü)
 
-Bu sürüm Galaxy A17 üzerinde arayüz ve proje kontrolü için tasarlanmıştır. Büyük görüntüden-video modellerinin doğrudan A17 üzerinde yüksek kalitede çalışacağı varsayılmamaktadır. En iyi kalite için model hesaplaması ileride GPU'lu bir bilgisayarda veya güvenilir bir GPU sunucusunda çalıştırılacaktır. Telefon yalnızca kontrol cihazı olarak kalabilir.
+FastAPI backend artık:
+- Fotoğrafı ComfyUI'ye yükler.
+- İnsan veya nesne moduna ait API workflow dosyasını seçer.
+- Prompt, görsel, seed, kare sayısı ve çözünürlük yer tutucularını workflow içine yerleştirir.
+- ComfyUI üretim kuyruğuna iş gönderir.
+- İş durumunu sorgular ve video çıktısını telefona aktarır.
 
-Şu an gerçek video üretimi etkin değildir. Üretim düğmesi yalnızca proje girdilerini doğrular; model çalıştırdığı izlenimi vermez.
+**Önemli:** ComfyUI, uygun model ağırlıkları ve iki gerçek API-format workflow dosyası kurulmadan video üretilemez. Workflow dosyaları model/sürüm/node ID'lerine bağlı olduğundan uydurma örnek JSON eklenmedi. Gerekli kurulum: [backend/workflows/README.md](backend/workflows/README.md).
 
-## Android'de ana ekrana ekleme
+İlk çalışan uçtan uca test 5 saniyeyle sınırlandırılmıştır. 10/30/60 saniye seçenekleri arayüzde görünse de API şu aşamada yalnızca 5 saniyelik test kabul eder. Uzun video sahneleme ve FFmpeg birleştirme sonraki aşamadır.
 
-1. Uygulamanın HTTPS üzerinden yayınlanması gerekir.
-2. Galaxy A17'de Chrome ile uygulama adresini aç.
-3. Chrome menüsünden **Ana ekrana ekle** veya **Uygulamayı yükle** seçeneğini kullan.
-4. Uygulama simgesinden tam ekran benzeri görünümde aç.
+## Çalıştırma
 
-GitHub'daki kaynak kod klasörü tek başına herkese açık çalışan bir web uygulaması değildir; HTTPS hosting (ör. GitHub Pages) ayrıca yapılandırılmalıdır.
+Backend:
+```bash
+cd backend
+python -m venv .venv
+source .venv/bin/activate  # Windows: .venv\\Scripts\\activate
+pip install -r requirements.txt
+uvicorn main:app --host 0.0.0.0 --port 8000
+```
 
-## Kaynak kodu ve backend
+ComfyUI varsayılan olarak `http://127.0.0.1:8188` adresinde beklenir. Ortam ayarları için [backend/.env.example](backend/.env.example) dosyasını kullan.
 
-- Frontend: HTML, CSS, JavaScript, PWA
-- Backend: Python + FastAPI
-- Model çalıştırma hedefi: ComfyUI
-- İnsan hareketi: Wan-Animate gibi kontrollü I2V/character animation adayları
-- Makine/nesne: CAD/3D dosyası varsa gerçek geometriyi animasyon; fotoğraftan 3D yalnızca yaklaşık geometri
-- Video işleme: Blender + FFmpeg
+Backend Docker imajı için `backend/Dockerfile` eklendi. ComfyUI ayrı bir GPU servisi olarak çalışmalıdır.
 
-Teknik mimari, lisanslar ve donanım gereksinimleri: [VIDEO_ENGINE_PLAN.md](VIDEO_ENGINE_PLAN.md).
+## Ücretsiz çalışma ve donanım
+
+- Kaynak kodu ve açık ağırlıklar ücretsiz olabilir; lisans koşulları modele göre değişir.
+- GPU hesaplama gücü, elektrik, depolama ve internet kullanımı kaynak gerektirir.
+- Galaxy A17 uygulamayı kontrol eder; büyük video modellerinin doğrudan telefonda yüksek kalitede çalışacağı varsayılmaz.
+- Ücretsiz bulut GPU kotası sürekli veya garantili değildir.
+- Fotoğraflar yalnızca kullanıcının kontrol ettiği güvenilir backend'e gönderilmelidir. ComfyUI portunu internete doğrudan açma.
+
+## Mimari ve modeller
+
+Ayrıntılar: [VIDEO_ENGINE_PLAN.md](VIDEO_ENGINE_PLAN.md).
+- İnsan: Wan-Animate gibi referans/karakter animasyon akışları.
+- Makine/nesne: mümkünse CAD/3D kaynak + Blender; fotoğraftan 3D yalnızca yaklaşık geometri.
+- Sinematik image-to-video adayları: HunyuanVideo 1.5 ve Wan ailesi.
+- ComfyUI: model workflow çalışma zamanı.
+- FFmpeg: uzun klipleri birleştirme ve MP4 dışa aktarma.
 
 ## Geliştirme durumu
 
-1. [x] Mobil öncelikli kullanıcı arayüzü
-2. [x] İnsan / makine-nesne modu ve örnek hareket komutları
-3. [x] PWA manifesti, ikon ve temel uygulama kabuğu önbelleği
-4. [ ] HTTPS hosting ve Galaxy A17 gerçek cihaz testi
-5. [ ] Güvenli kullanıcı oturumu ve fotoğraf yükleme API'si
-6. [ ] GPU video motoru ve doğrulanmış model workflow'u
-7. [ ] İş kuyruğu, ilerleme ve MP4 indirme
+1. [x] Galaxy A17 mobil öncelikli arayüz ve PWA kabuğu
+2. [x] Fotoğraf yükleme, insan/nesne modları ve hareket komutları
+3. [x] FastAPI fotoğraf yükleme ve üretim işi endpoint'i
+4. [x] ComfyUI workflow yükleme, kuyruğa gönderme, durum sorgulama ve video indirme altyapısı
+5. [x] Backend CI derleme ve birim test akışı
+6. [ ] Gerçek insan ve nesne ComfyUI workflow'larının kurulması ve GPU testleri
+7. [ ] HTTPS hosting, güvenli oturum ve Galaxy A17 uçtan uca test
+8. [ ] 10–60 saniye sahne üretimi, FFmpeg birleştirme ve kalite kontrolü
+
+CI sonucu ve model entegrasyonu tamamlanmadan uygulama "video üretiyor" olarak kabul edilmemelidir.
