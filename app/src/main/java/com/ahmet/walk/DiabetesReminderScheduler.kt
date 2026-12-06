@@ -13,13 +13,13 @@ import androidx.core.app.NotificationManagerCompat
 import java.util.Calendar
 
 object DiabetesReminderScheduler {
-    private data class Slot(val hour: Int, val minute: Int, val period: String, val finalCheck: Boolean = false)
+    private data class Slot(val hour: Int, val minute: Int, val period: String, val finalCheck: Boolean = false, val dailyReport: Boolean = false)
     private val slots = listOf(
         Slot(7, 0, "Sabah"),
         Slot(12, 0, "Öğle"),
         Slot(18, 0, "Akşam"),
         Slot(22, 0, "Gece"),
-        Slot(22, 15, "Gün sonu", true)
+        Slot(23, 0, "Gün sonu raporu", false, true)
     )
 
     fun scheduleDaily(context: Context) {
@@ -36,6 +36,7 @@ object DiabetesReminderScheduler {
                 action = "com.ahmet.walk.DIABETES_REMINDER"
                 putExtra("period", slot.period)
                 putExtra("final_check", slot.finalCheck)
+                putExtra("daily_report", slot.dailyReport)
                 putExtra("slot_id", index)
             }
             val pending = PendingIntent.getBroadcast(
@@ -55,6 +56,7 @@ class DiabetesReminderReceiver : BroadcastReceiver() {
         }
         val period = intent.getStringExtra("period") ?: "Günlük"
         val finalCheck = intent.getBooleanExtra("final_check", false)
+        val dailyReport = intent.getBooleanExtra("daily_report", false)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(
@@ -64,6 +66,7 @@ class DiabetesReminderReceiver : BroadcastReceiver() {
         val open = Intent(context, ScheduledDiabetesActivity::class.java).apply {
             putExtra("period", period)
             putExtra("final_check", finalCheck)
+            putExtra("daily_report", dailyReport)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
         val pending = PendingIntent.getActivity(
@@ -77,7 +80,7 @@ class DiabetesReminderReceiver : BroadcastReceiver() {
         }
         val notification = NotificationCompat.Builder(context, "diabetes_daily")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(if (finalCheck) "Gün sonu diyabet kontrolü" else "$period diyabet hatırlatması")
+            .setContentTitle(if (dailyReport) "Saat 23.00 günlük raporun" else if (finalCheck) "Gün sonu diyabet kontrolü" else "$period diyabet hatırlatması")
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
