@@ -22,6 +22,9 @@ class HomeActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Hatırlatmaları ve 06.00–23.30 otomatik takip alarmlarını ilk açılışta kur.
+        DiabetesReminderScheduler.scheduleDaily(this)
+        AutoWalkScheduler.schedule(this)
         buildDashboard()
     }
 
