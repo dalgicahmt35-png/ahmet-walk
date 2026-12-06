@@ -35,6 +35,11 @@ jobs:
           node --check ../sw.js
       - name: Validate PWA manifest JSON
         run: python -m json.tool ../manifest.webmanifest > /dev/null
+      - name: Validate Wan workflows and Colab notebook JSON
+        run: |
+          python -m json.tool workflows/human_i2v_api.json > /dev/null
+          python -m json.tool workflows/object_i2v_api.json > /dev/null
+          python -m json.tool ../colab/Ahmet_AI_Studio_Colab.ipynb > /dev/null
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
       - name: Build backend container
