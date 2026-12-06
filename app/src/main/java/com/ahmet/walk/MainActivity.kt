@@ -13,6 +13,8 @@ import android.widget.*
 import android.graphics.Color
 import android.view.Gravity
 import android.view.ViewGroup
+import org.json.JSONArray
+import org.json.JSONObject
 import org.maplibre.android.MapLibre
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.MapLibreMap
@@ -21,6 +23,10 @@ import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.location.modes.CameraMode
 import org.maplibre.android.location.modes.RenderMode
+import org.maplibre.android.style.Style
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.PropertyFactory
 
 class MainActivity : Activity() {
 
@@ -31,6 +37,7 @@ class MainActivity : Activity() {
     private lateinit var mapView: MapView
 
     private var mapLibreMap: MapLibreMap? = null
+    private var routeSource: GeoJsonSource? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private var isWalking = false
@@ -38,6 +45,8 @@ class MainActivity : Activity() {
 
     private val updater = object : Runnable {
         override fun run() {
+            updateRouteLine()
+
             if (!isWalking) return
 
             val elapsed =
@@ -73,8 +82,12 @@ class MainActivity : Activity() {
         mapView.getMapAsync { map ->
             mapLibreMap = map
 
-            map.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
+            map.setStyle(
+                "https://tiles.openfreemap.org/styles/liberty"
+            ) { style ->
+                addRouteLayer(style)
                 enableMyLocation(style)
+                updateRouteLine()
             }
 
             map.cameraPosition = CameraPosition.Builder()
@@ -120,6 +133,7 @@ class MainActivity : Activity() {
                 if (isWalking) {
                     isWalking = false
                     handler.removeCallbacks(updater)
+                    updateRouteLine()
 
                     stopService(
                         Intent(
@@ -158,7 +172,70 @@ class MainActivity : Activity() {
         setContentView(scrollView)
     }
 
-    private fun enableMyLocation(style: org.maplibre.android.maps.Style) {
+    private fun addRouteLayer(style: Style) {
+        val emptyGeoJson = """
+            {
+              "type": "FeatureCollection",
+              "features": []
+            }
+        """.trimIndent()
+
+        val source = GeoJsonSource("route-source", emptyGeoJson)
+        style.addSource(source)
+        routeSource = source
+
+        val lineLayer = LineLayer(
+            "route-line",
+            "route-source"
+        ).withProperties(
+            PropertyFactory.lineColor(Color.BLUE),
+            PropertyFactory.lineWidth(5f)
+        )
+
+        style.addLayer(lineLayer)
+    }
+
+    private fun updateRouteLine() {
+        val source = routeSource ?: return
+
+        try {
+            val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
+            val points = JSONArray(
+                prefs.getString("route_points", "[]")
+            )
+
+            if (points.length() < 2) return
+
+            val coordinates = JSONArray()
+
+            for (i in 0 until points.length()) {
+                val point = points.getJSONObject(i)
+
+                val coordinate = JSONArray()
+                coordinate.put(point.getDouble("lon"))
+                coordinate.put(point.getDouble("lat"))
+
+                coordinates.put(coordinate)
+            }
+
+            val geometry = JSONObject().apply {
+                put("type", "LineString")
+                put("coordinates", coordinates)
+            }
+
+            val feature = JSONObject().apply {
+                put("type", "Feature")
+                put("geometry", geometry)
+                put("properties", JSONObject())
+            }
+
+            source.setGeoJson(feature.toString())
+
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun enableMyLocation(style: Style) {
         val fine = checkSelfPermission(
             Manifest.permission.ACCESS_FINE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
