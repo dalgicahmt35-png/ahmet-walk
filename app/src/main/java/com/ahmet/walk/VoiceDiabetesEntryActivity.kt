@@ -140,7 +140,7 @@ class VoiceDiabetesEntryActivity : Activity() {
             .replace("akşam", "aksam").replace("şekerim", "sekerim")
         var found = 0
         val mealPattern = "(sabah|oglen|aksam|gece)"
-        val statePattern = "(ac|tok)"
+        val statePattern = "(ac(?: karnina)?|tok(?: karina)?)"
         val numberPattern = "(\\d+(?:[.,]\\d+)?)"
         val glucoseRegex = Regex("$mealPattern\\s+$statePattern(?:\\s+(?:karnina )?(?:kan )?seker(?:im)?|\\s+kan sekeri)?\\s*(?:degerim|degeri|cikti|olctum|olcum)?\\s*(?:de)?\\s*$numberPattern")
         glucoseRegex.findAll(text).forEach { m ->
@@ -148,7 +148,7 @@ class VoiceDiabetesEntryActivity : Activity() {
             val state = m.groupValues[2]
             val value = m.groupValues[3].replace(',', '.').toDoubleOrNull()
             if (value != null && value in 20.0..800.0) {
-                parsed.getOrPut(meal) { mutableMapOf() }[if (state == "ac") "fasting" else "postmeal"] = value
+                parsed.getOrPut(meal) { mutableMapOf() }[if (state.startsWith("ac")) "fasting" else "postmeal"] = value
                 found++
             }
         }
