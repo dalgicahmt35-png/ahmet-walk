@@ -10,6 +10,11 @@ import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import kotlin.math.roundToInt
 import android.content.Intent
+import android.net.Uri
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.app.AlertDialog
 import android.content.pm.PackageManager
 import android.widget.*
 import android.graphics.Color
@@ -52,6 +57,18 @@ class MainActivity : Activity() {
     private var speechReady = false
     private var pendingSpeech: String? = null
     private var lastAnnouncedHundredMeters = 0
+    private var speechRecognizer: SpeechRecognizer? = null
+    private var voiceAssistantActive = false
+    private var assistantQuestionIndex = 0
+    private val assistantHandler = Handler(Looper.getMainLooper())
+    private val assistantPhone = "+905425838582"
+    private val assistantQuestions = listOf(
+        "Hüseyin, şeker durumun nasıl? Kendini nasıl hissediyorsun?",
+        "Sabah insülin iğneni yaptığında kaç ünite yaptın?",
+        "Sabah kan şekerin kaç çıkmıştı?",
+        "Yanında hurma veya şekerli bir yiyecek var mı?",
+        "Baş dönmesi, terleme, titreme veya halsizlik hissediyor musun?"
+    )
 
     private val updater = object : Runnable {
         override fun run() {
@@ -174,6 +191,7 @@ class MainActivity : Activity() {
                     ))
 
                     isWalking = false
+                    stopVoiceAssistant()
                     handler.removeCallbacks(updater)
                     updateRouteLine()
                     refreshHistory()
@@ -256,6 +274,25 @@ class MainActivity : Activity() {
         layout.addView(speedText)
         layout.addView(startButton)
         layout.addView(stopButton)
+
+        val emergencyButton = Button(this).apply {
+            text = "ACİL DURUM — OĞLUNA ULAŞ"
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.rgb(190, 35, 35))
+            setOnClickListener { showEmergencyDialog("Hüseyin acil yardım istiyor.") }
+        }
+        layout.addView(emergencyButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(58)
+        ).apply { topMargin = dp(10); bottomMargin = dp(8) })
+
+        layout.addView(TextView(this).apply {
+            text = "HÜSEYİN İÇİN SESLİ SAĞLIK ASİSTANI\nYürüyüş sırasında otomatik sesli soru ve yanıt"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(25, 110, 65))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        })
 
         layout.addView(makeLabel("YÜRÜYÜŞ GEÇMİŞİ"))
         historyContainer = LinearLayout(this).apply {
