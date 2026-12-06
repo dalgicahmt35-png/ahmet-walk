@@ -367,6 +367,10 @@ class MainActivity : Activity() {
         val scrollView = ScrollView(this)
         scrollView.addView(layout)
         setContentView(scrollView)
+        DiabetesReminderScheduler.scheduleDaily(this)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 102)
+        }
     }
 
     private fun saveWalkingSession(distanceKm: Float, durationSeconds: Long, averageSpeed: Float) {
