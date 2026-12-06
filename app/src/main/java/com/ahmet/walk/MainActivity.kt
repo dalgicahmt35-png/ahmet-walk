@@ -6,6 +6,7 @@ import android.app.Activity
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.widget.*
@@ -21,21 +22,30 @@ class MainActivity : Activity() {
 
     private val handler = Handler(Looper.getMainLooper())
 
+    private var isWalking = false
+    private var startTime = 0L
+
     private val updater = object : Runnable {
         override fun run() {
-            val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
+            if (!isWalking) return
 
+            val elapsed =
+                (SystemClock.elapsedRealtime() - startTime) / 1000
+
+            val hours = elapsed / 3600
+            val minutes = (elapsed % 3600) / 60
+            val seconds = elapsed % 60
+
+            timeText.text = String.format(
+                "%02d:%02d:%02d",
+                hours, minutes, seconds
+            )
+
+            val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
             val distance = prefs.getFloat("distance_m", 0f) / 1000f
-            val seconds = prefs.getLong("elapsed_seconds", 0L)
             val speed = prefs.getFloat("speed_kmh", 0f)
 
             distanceText.text = String.format("%.2f km", distance)
-
-            val hours = seconds / 3600
-            val minutes = (seconds % 3600) / 60
-            val secs = seconds % 60
-
-            timeText.text = String.format("%02d:%02d:%02d", hours, minutes, secs)
             speedText.text = String.format("%.1f km/sa", speed)
 
             handler.postDelayed(this, 1000)
@@ -72,17 +82,28 @@ class MainActivity : Activity() {
         val startButton = Button(this).apply {
             text = "YÜRÜYÜŞÜ BAŞLAT"
             setOnClickListener {
-                checkPermissionAndStart()
+                if (!isWalking) {
+                    checkPermissionAndStart()
+                }
             }
         }
 
         val stopButton = Button(this).apply {
             text = "YÜRÜYÜŞÜ BİTİR"
             setOnClickListener {
-                stopService(
-                    Intent(this@MainActivity, LocationTrackingService::class.java)
-                )
-                statusText.text = "Yürüyüş durduruldu."
+                if (isWalking) {
+                    isWalking = false
+                    handler.removeCallbacks(updater)
+
+                    stopService(
+                        Intent(
+                            this@MainActivity,
+                            LocationTrackingService::class.java
+                        )
+                    )
+
+                    statusText.text = "Yürüyüş durduruldu."
+                }
             }
         }
 
@@ -137,9 +158,24 @@ class MainActivity : Activity() {
     }
 
     private fun startWalking() {
-        val intent = Intent(this, LocationTrackingService::class.java)
-        startForegroundService(intent)
-        statusText.text = "GPS takip başladı!"
+        try {
+            val intent = Intent(
+                this,
+                LocationTrackingService::class.java
+            )
+
+            startForegroundService(intent)
+
+            startTime = SystemClock.elapsedRealtime()
+            isWalking = true
+
+            statusText.text = "GPS takip başladı!"
+            handler.removeCallbacks(updater)
+            handler.post(updater)
+
+        } catch (e: Exception) {
+            statusText.text = "Başlatma hatası: ${e.message}"
+        }
     }
 
     override fun onRequestPermissionsResult(
@@ -147,23 +183,22 @@ class MainActivity : Activity() {
         permissions: Array<out String>,
         grantResults: IntArray
     ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        super.onRequestPermissionsResult(
+            requestCode, permissions, grantResults
+        )
 
         if (requestCode == 100 &&
-            grantResults.any { it == PackageManager.PERMISSION_GRANTED }) {
+            grantResults.any {
+                it == PackageManager.PERMISSION_GRANTED
+            }) {
             checkPermissionAndStart()
         } else {
             statusText.text = "Konum izni verilmedi."
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        handler.post(updater)
-    }
-
-    override fun onPause() {
-        super.onPause()
+    override fun onDestroy() {
         handler.removeCallbacks(updater)
+        super.onDestroy()
     }
 }
