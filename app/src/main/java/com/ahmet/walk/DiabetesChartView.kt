@@ -34,10 +34,13 @@ class DiabetesChartView(context: Context, private val records: JSONArray, privat
             if (ts < start || ts > now) continue
             val key = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(ts))
             val item = daily.getOrPut(key) { DayValue(ts) }
-            val value = r.optDouble("glucose", 0.0)
-            if (value <= 0) continue
-            if (r.optString("meal_state").contains("Açlık")) item.fasting = value
-            if (r.optString("meal_state").contains("Tokluk")) item.post = value
+            val legacy = r.optDouble("glucose", 0.0)
+            val fasting = r.optDouble("glucose_fasting", Double.NaN).takeIf { !it.isNaN() }
+                ?: legacy.takeIf { it > 0 && r.optString("meal_state").contains("Açlık") }
+            val post = r.optDouble("glucose_postmeal", Double.NaN).takeIf { !it.isNaN() }
+                ?: legacy.takeIf { it > 0 && r.optString("meal_state").contains("Tokluk") }
+            if (fasting != null) item.fasting = fasting
+            if (post != null) item.post = post
         }
         val values = daily.values.sortedBy { it.day }
         val maxValue = (values.flatMap { listOfNotNull(it.fasting, it.post) }.maxOrNull() ?: 200.0).coerceAtLeast(200.0) * 1.15
