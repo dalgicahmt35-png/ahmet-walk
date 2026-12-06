@@ -619,10 +619,10 @@ class MainActivity : Activity() {
             assistantQuestionQueue.add("Hüseyin, şu anda kendini nasıl hissediyorsun? Baş dönmesi, titreme, terleme veya halsizlik var mı?")
         } else if (minute == 0) {
             assistantQuestionQueue.addAll(listOf(
-                "Hüseyin, yürüyüşe başlarken kendini nasıl hissediyorsun?",
-                "Bu sabah kaç ünite insülin yaptın?",
-                "Bu sabah kan şekerin kaç çıktı?",
-                "Yanında hurma, meyve suyu veya şekerli bir yiyecek var mı?"
+                "Hüseyin, yürüyüşe başlamadan önce bu sabah kan şekerin kaç çıktı?",
+                "Sabah kaç ünite insülin yaptın?",
+                "Yanında hurma, kesme şeker veya meyve suyu gibi şekerli bir yiyecek ya da içecek var mı?",
+                "Kendini şu anda nasıl hissediyorsun?"
             ))
         } else {
             assistantQuestionQueue.addAll(listOf(
