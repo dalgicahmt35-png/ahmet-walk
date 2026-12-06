@@ -1,10 +1,9 @@
-
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <queries>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
     </queries>
-    
-<uses-permission android:name="android.permission.INTERNET" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -16,29 +15,33 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
-        android:allowBackup="true"
-        android:label="Ahmet Walk"
+        android:allowBackup="false"
+        android:label="Hüseyin Amca"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
+        <activity android:name=".HomeActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity android:name=".FamilyVoiceActivity" android:exported="false" />
         <activity android:name=".ScheduledDiabetesActivity" android:exported="false" />
         <activity android:name=".VoiceDiabetesEntryActivity" android:exported="false" />
         <activity android:name=".DailyReportActivity" android:exported="false" />
+        <activity android:name=".DiabetesTrackerActivity" android:exported="false" />
+        <activity android:name=".MainActivity" android:exported="false" />
 
         <receiver android:name=".AutoWalkReceiver" android:enabled="true" android:exported="false">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
         </receiver>
 
         <receiver android:name=".DiabetesReminderReceiver" android:enabled="true" android:exported="false">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-            </intent-filter>
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
         </receiver>
-
-        <activity
-            android:name=".DiabetesTrackerActivity"
-            android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -50,23 +53,10 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <activity
-            android:name=".MainActivity"
-            android:exported="true">
-
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-
-        </activity>
-
         <service
             android:name=".LocationTrackingService"
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="location" />
-
     </application>
 </manifest>
-
