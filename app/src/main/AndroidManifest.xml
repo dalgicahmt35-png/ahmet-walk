@@ -21,6 +21,8 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
         <activity android:name=".ScheduledDiabetesActivity" android:exported="false" />
+        <activity android:name=".VoiceDiabetesEntryActivity" android:exported="false" />
+        <activity android:name=".DailyReportActivity" android:exported="false" />
 
         <receiver android:name=".DiabetesReminderReceiver" android:enabled="true" android:exported="false">
             <intent-filter>
