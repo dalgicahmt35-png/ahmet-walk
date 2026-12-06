@@ -735,6 +735,11 @@ class MainActivity : Activity() {
             .putLong(key + "_time", System.currentTimeMillis())
             .apply()
 
+        // Walk-start voice answers must also appear in the diabetes history.
+        if (key == "morning_insulin_units") {
+            saveMorningVoiceRecord(prefs.getString("morning_glucose", "").orEmpty(), cleanAnswer)
+        }
+
         val reply = when {
             key == "morning_glucose" || key == "current_glucose" ->
                 "Kan şekeri yanıtını not ettim: $cleanAnswer. Ölçüm sonucunu kendi doktorunun belirlediği plana göre değerlendir; ben insülin dozu veya tedavi kararı veremem."
@@ -755,6 +760,53 @@ class MainActivity : Activity() {
         if (speechReady) textToSpeech?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "health-reply")
         val waitMs = (reply.length * 55L + 900L).coerceAtLeast(2200L)
         assistantHandler.postDelayed({ askNextAssistantQuestion() }, waitMs)
+    }
+
+    private fun saveMorningVoiceRecord(glucoseText: String, unitsText: String) {
+        val numberPattern = Regex("\\d+(?:[.,]\\d+)?")
+        val glucose = numberPattern.find(glucoseText)?.value?.replace(',', '.')?.toDoubleOrNull()
+        val units = numberPattern.find(unitsText)?.value?.replace(',', '.')?.toDoubleOrNull()
+        val noteParts = mutableListOf("Yürüyüş öncesi sesli kayıt")
+        if (glucose == null) noteParts.add("Kan şekeri yanıtı: $glucoseText")
+        if (units == null) noteParts.add("İnsülin yanıtı: $unitsText")
+
+        val now = System.currentTimeMillis()
+        val calendar = java.util.Calendar.getInstance().apply {
+            timeInMillis = now
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val startOfDay = calendar.timeInMillis
+        val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
+        val all = try { org.json.JSONArray(prefs.getString("diabetes_records", "[]")) }
+                  catch (_: Exception) { org.json.JSONArray() }
+        val kept = org.json.JSONArray()
+        for (i in 0 until all.length()) {
+            val old = all.optJSONObject(i) ?: continue
+            val oldDate = old.optLong("date")
+            val sameDay = oldDate >= startOfDay && oldDate < startOfDay + 24L * 60L * 60L * 1000L
+            if (!(sameDay && old.optString("period") == "Sabah" && old.optString("source") == "voice")) {
+                kept.put(old)
+            }
+        }
+        kept.put(org.json.JSONObject().apply {
+            put("id", now)
+            put("date", now)
+            put("period", "Sabah")
+            put("glucose", glucose ?: 0.0)
+            put("glucose_unit", "mg/dL")
+            put("meal_state", "Açlık ölçümü")
+            put("insulin_type", "Sesli kayıt")
+            put("units", units ?: 0.0)
+            put("note", noteParts.joinToString(" | "))
+            put("source", "voice")
+        })
+        val saved = prefs.edit().putString("diabetes_records", kept.toString()).commit()
+        if (!saved) {
+            statusText.text = "Sabah yanıtları alındı ancak diyabet geçmişine yazılamadı."
+        }
     }
 
     private fun stopVoiceAssistant() {
