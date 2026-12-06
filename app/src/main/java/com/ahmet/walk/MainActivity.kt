@@ -368,8 +368,43 @@ class MainActivity : Activity() {
         scrollView.addView(layout)
         setContentView(scrollView)
         DiabetesReminderScheduler.scheduleDaily(this)
+        AutoWalkScheduler.schedule(this)
+        guideAutomaticTrackingPermissions()
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 102)
+        }
+    }
+
+
+    private fun guideAutomaticTrackingPermissions() {
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            val alarm = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
+            if (!alarm.canScheduleExactAlarms()) {
+                AlertDialog.Builder(this)
+                    .setTitle("Otomatik saat ayarı")
+                    .setMessage("06.00 ve 23.30 saatlerine daha yakın çalışması için Ahmet Walk uygulamasına 'Alarmlar ve hatırlatıcılar' izni ver.")
+                    .setPositiveButton("Ayarları aç") { _, _ ->
+                        try {
+                            startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+                        } catch (_: Exception) { }
+                    }
+                    .setNegativeButton("Şimdilik geç", null)
+                    .show()
+                return
+            }
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 29 &&
+            checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            AlertDialog.Builder(this)
+                .setTitle("Arka planda konum izni")
+                .setMessage("Baban uygulamayı açmayı unutsa da 06.00–23.30 arasında otomatik takip için Uygulama bilgisi > İzinler > Konum bölümünden 'Her zaman izin ver' seçilmelidir.")
+                .setPositiveButton("Uygulama ayarlarını aç") { _, _ ->
+                    try {
+                        startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                    } catch (_: Exception) { }
+                }
+                .setNegativeButton("Daha sonra", null)
+                .show()
         }
     }
 
