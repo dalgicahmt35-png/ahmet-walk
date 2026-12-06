@@ -322,6 +322,30 @@ class MainActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(10) })
 
+        val diabetesCard = makeCard()
+        diabetesCard.addView(TextView(this).apply {
+            text = "🩺 DİYABET TAKİBİ"
+            textSize = 14f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.rgb(22, 105, 65))
+        })
+        diabetesCard.addView(TextView(this).apply {
+            text = "Sabah, öğle, akşam ve gece kan şekeri ile insülin kayıtlarını tut; geçmişini gör ve PDF olarak paylaş."
+            textSize = 12f
+            setTextColor(Color.DKGRAY)
+            setPadding(0, dp(5), 0, dp(7))
+        })
+        diabetesCard.addView(Button(this).apply {
+            text = "Diyabet Takibini Aç"
+            isAllCaps = false
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, DiabetesTrackerActivity::class.java))
+            }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)))
+        layout.addView(diabetesCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(10) })
+
         val historyCard = makeCard()
         historyCard.addView(TextView(this).apply {
             text = "GEÇMİŞ YÜRÜYÜŞLER"
