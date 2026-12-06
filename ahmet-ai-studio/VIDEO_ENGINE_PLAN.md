@@ -50,3 +50,57 @@ Official ComfyUI support: https://github.com/Comfy-Org/ComfyUI
 - FastAPI now exposes model profiles and a ComfyUI connection status endpoint.
 - The generation endpoint deliberately refuses to run until a tested API-format ComfyUI workflow and model runtime are installed.
 - No GPU server is provisioned by this repository.
+
+
+## Dual-path consistency architecture (updated 2026-12-06)
+
+The product has two distinct modes. Do not force one generative model to solve both.
+
+### A. Human / character mode
+
+Primary candidate: Wan-Animate (Wan 2.2 family).
+- Inputs: identity/reference image plus a driving motion video or pose/face signals.
+- The published method uses spatially aligned skeleton signals for body motion and implicit facial features for expression reenactment, with relighting for scene integration.
+- This is a better fit for controllable human/character animation than a generic text-only image-to-video prompt.
+- Official project: https://humanaigc.github.io/wan-animate/
+- Research paper: https://arxiv.org/abs/2509.14055
+- Before integration, verify the official model-weight repository, current license, dependencies, and VRAM requirements. Do not assume the project page itself is the model implementation.
+
+Alternative/general motion generation: Wan VACE can accept controls such as depth, pose, sketch, optical flow, masks, and subject references. Use it when the task needs explicit spatial controls rather than direct performer-motion transfer.
+
+### B. Object / machine mode
+
+Use two sub-modes based on the source material:
+
+1. **Exact engineering geometry:** If the user has CAD or a 3D file, use that as ground truth (STEP/STP, STL, OBJ, GLB/GLTF). Animate the actual model or its articulated parts. Do not reconstruct dimensions from a single photo and claim engineering accuracy.
+2. **Photo-to-3D approximation:** For ordinary photos, evaluate SPAR3D and Microsoft TRELLIS as reconstruction candidates. SPAR3D supports point-cloud-guided single-image mesh reconstruction and offers a low-VRAM mode; TRELLIS can generate textured 3D representations and meshes. A single photo cannot reveal hidden/back surfaces exactly; generated unseen geometry must be treated as an estimate.
+
+Official projects:
+- SPAR3D: https://github.com/Stability-AI/stable-point-aware-3d
+- TRELLIS: https://github.com/microsoft/TRELLIS
+
+Hardware notes from the published repositories:
+- SPAR3D reports about 10.5 GB VRAM by default and around 7 GB in low-VRAM mode, with slower inference.
+- TRELLIS reports an NVIDIA GPU with at least 16 GB memory and Linux-tested setup.
+- HunyuanVideo 1.5 reports 14 GB minimum NVIDIA VRAM with model offloading.
+These are upstream project figures, not guarantees for every resolution, checkpoint, or runtime.
+
+### C. Shared rendering and delivery
+
+- ComfyUI for supported diffusion/video workflows.
+- Blender for real 3D scene setup, rigging, part animation, camera, and rendering.
+- FFmpeg for clip assembly, frame-rate normalization, audio, and MP4 export.
+- FastAPI job manager for upload, queue, progress, and artifact retrieval.
+- Preserve the source reference and provide a before/after identity or geometry review step.
+
+### Accuracy policy
+
+- Never promise pixel-perfect identity or exact geometry from a single image.
+- For human identity, allow a reference image plus multiple views and motion-driving video to improve consistency.
+- For machines, recommend CAD/3D source files for exact geometry and mechanical animation. Photo-derived meshes are visual approximations, not manufacturing-grade CAD.
+- Use a short proof-of-quality clip (4–6 seconds) before spending compute on a longer video.
+- Only enable a model after verifying its official weights, license, GPU requirements, and a reproducible test workflow.
+
+## Current implementation status
+
+The repository currently contains the web prototype, FastAPI starter endpoints, and ComfyUI status client. The human and object model integrations above are documented architecture candidates, not installed or running engines. No GPU runtime or hosted service has been provisioned.
