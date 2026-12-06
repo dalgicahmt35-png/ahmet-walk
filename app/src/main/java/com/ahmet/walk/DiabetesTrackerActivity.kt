@@ -84,6 +84,14 @@ class DiabetesTrackerActivity : Activity() {
         })
         root.addView(form)
 
+        form.addView(Button(this).apply {
+            text = "🎙 İstediğim zaman sesli kayıt yap"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.rgb(40, 105, 145))
+            setOnClickListener { startActivity(Intent(this@DiabetesTrackerActivity, VoiceDiabetesEntryActivity::class.java)) }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)).apply { topMargin = dp(8) })
+
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(Button(this).apply {
             text = "PDF oluştur ve paylaş"
@@ -193,32 +201,26 @@ class DiabetesTrackerActivity : Activity() {
             })
 
             periods.forEach { period ->
-                val r = dayRecords
-                    .filter { it.optString("period") == period }
+                val r = dayRecords.filter { it.optString("period") == period }
                     .maxByOrNull { it.optLong("date") }
-
-                val rowText = if (r == null) {
-                    "$period\nHenüz ölçülmedi"
-                } else {
-                    buildString {
-                        append(dateFormat.format(Date(r.optLong("date"))))
-                        append("  •  ")
-                        append(period)
-                        append("\nKan şekeri: ")
-                        append(if (r.optDouble("glucose", 0.0) > 0) r.optDouble("glucose", 0.0).toString() else "Yanıt alınmadı")
-                        if (r.optDouble("glucose", 0.0) > 0) append(" mg/dL")
-                        append(" (")
-                        append(r.optString("meal_state"))
-                        append(")")
-                        append("\nİnsülin: ")
-                        append(r.optString("insulin_type").ifBlank { "Belirtilmedi" })
-                        append("  •  ")
-                        append(if (r.optDouble("units", 0.0) > 0) r.optDouble("units", 0.0).toString() else "Yanıt alınmadı")
-                        if (r.optDouble("units", 0.0) > 0) append(" ünite")
-                        if (r.optString("note").isNotBlank()) append("\nNot: ").append(r.optString("note"))
-                    }
+                val fasting = r?.optDouble("glucose_fasting", -1.0)?.takeIf { it > 0 }
+                    ?: r?.takeIf { it.optString("meal_state").contains("Açlık") }?.optDouble("glucose", 0.0)?.takeIf { it > 0 }
+                val postmeal = r?.optDouble("glucose_postmeal", -1.0)?.takeIf { it > 0 }
+                    ?: r?.takeIf { it.optString("meal_state").contains("Tokluk") }?.optDouble("glucose", 0.0)?.takeIf { it > 0 }
+                val units = r?.optDouble("units", 0.0)?.takeIf { it > 0 }
+                val rowText = buildString {
+                    append(period)
+                    append("  •  ")
+                    append(r?.let { dateFormat.format(Date(it.optLong("date"))) } ?: "Kayıt yok")
+                    append("\\nAçlık: ")
+                    append(fasting?.let { "$it mg/dL" } ?: "Henüz ölçülmedi")
+                    append("\\nTokluk: ")
+                    append(postmeal?.let { "$it mg/dL" } ?: "Henüz ölçülmedi")
+                    append("\\nİnsülin: ")
+                    append(units?.let { "$it ünite" } ?: "Henüz kaydedilmedi")
+                    if (r?.optString("insulin_type").orEmpty().isNotBlank()) append(" (").append(r?.optString("insulin_type")).append(")")
+                    if (r?.optString("note").orEmpty().isNotBlank()) append("\\nNot: ").append(r?.optString("note"))
                 }
-
                 val row = TextView(this).apply {
                     text = rowText
                     textSize = 13f
@@ -237,7 +239,7 @@ class DiabetesTrackerActivity : Activity() {
         }
     }
 
-    private fun sharePdf() {
+        private fun sharePdf() {
         val records = readRecords()
         if (records.length() == 0) {
             Toast.makeText(this, "PDF oluşturmak için önce kayıt ekle.", Toast.LENGTH_LONG).show()
