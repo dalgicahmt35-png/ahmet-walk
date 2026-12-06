@@ -63,7 +63,8 @@ class DiabetesReminderReceiver : BroadcastReceiver() {
                 NotificationChannel("diabetes_daily", "Diyabet hatırlatmaları", NotificationManager.IMPORTANCE_HIGH)
             )
         }
-        val open = Intent(context, ScheduledDiabetesActivity::class.java).apply {
+        val target = if (dailyReport) DailyReportActivity::class.java else ScheduledDiabetesActivity::class.java
+        val open = Intent(context, target).apply {
             putExtra("period", period)
             putExtra("final_check", finalCheck)
             putExtra("daily_report", dailyReport)
