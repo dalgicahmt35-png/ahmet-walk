@@ -28,7 +28,9 @@ class DiabetesTrackerActivity : Activity() {
     private lateinit var unitsInput: EditText
     private lateinit var mealStateSpinner: Spinner
     private lateinit var noteInput: EditText
-    private val dateFormat = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("tr", "TR"))
+    private val dateFormat = SimpleDateFormat("HH:mm", Locale("tr", "TR"))
+    private val dayFormat = SimpleDateFormat("EEEE, dd MMMM yyyy", Locale("tr", "TR"))
+    private val dayKeyFormat = SimpleDateFormat("yyyy-MM-dd", Locale("tr", "TR"))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -168,38 +170,60 @@ class DiabetesTrackerActivity : Activity() {
             })
             return
         }
-        for (i in all.length() - 1 downTo 0) {
-            val r = all.optJSONObject(i) ?: continue
-            val row = TextView(this).apply {
-                text = buildString {
-                    append(dateFormat.format(Date(r.optLong("date"))))
-                    append("  •  ")
-                    append(r.optString("period"))
-                    append("\nKan şekeri: ")
-                    append(if (r.optDouble("glucose", 0.0) > 0) r.optDouble("glucose", 0.0).toString() else "Yanıt alınmadı")
-                    if (r.optDouble("glucose", 0.0) > 0) append(" mg/dL")
-                    append(" (")
-                    append(r.optString("meal_state"))
-                    append(")")
-                    append("\nİnsülin: ")
-                    append(r.optString("insulin_type").ifBlank { "Belirtilmedi" })
-                    append("  •  ")
-                    append(if (r.optDouble("units", 0.0) > 0) r.optDouble("units", 0.0).toString() else "Yanıt alınmadı")
-                    if (r.optDouble("units", 0.0) > 0) append(" ünite")
-                    if (r.optString("note").isNotBlank()) append("\nNot: ").append(r.optString("note"))
+
+        val grouped = mutableMapOf<String, MutableList<JSONObject>>()
+        val dayDates = mutableMapOf<String, Long>()
+        for (i in 0 until all.length()) {
+            val record = all.optJSONObject(i) ?: continue
+            val timestamp = record.optLong("date")
+            val key = dayKeyFormat.format(Date(timestamp))
+            grouped.getOrPut(key) { mutableListOf() }.add(record)
+            dayDates[key] = timestamp
+        }
+
+        grouped.keys.sortedDescending().forEach { dayKey ->
+            val dayRecords = grouped[dayKey].orEmpty().sortedByDescending { it.optLong("date") }
+            val dayTimestamp = dayDates[dayKey] ?: return@forEach
+            recordsBox.addView(TextView(this).apply {
+                text = dayFormat.format(Date(dayTimestamp)).replaceFirstChar { it.uppercase(Locale("tr", "TR")) }
+                textSize = 16f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.rgb(22, 105, 65))
+                setPadding(dp(4), dp(12), dp(4), dp(8))
+            })
+
+            dayRecords.forEach { r ->
+                val row = TextView(this).apply {
+                    text = buildString {
+                        append(dateFormat.format(Date(r.optLong("date"))))
+                        append("  •  ")
+                        append(r.optString("period"))
+                        append("\nKan şekeri: ")
+                        append(if (r.optDouble("glucose", 0.0) > 0) r.optDouble("glucose", 0.0).toString() else "Yanıt alınmadı")
+                        if (r.optDouble("glucose", 0.0) > 0) append(" mg/dL")
+                        append(" (")
+                        append(r.optString("meal_state"))
+                        append(")")
+                        append("\nİnsülin: ")
+                        append(r.optString("insulin_type").ifBlank { "Belirtilmedi" })
+                        append("  •  ")
+                        append(if (r.optDouble("units", 0.0) > 0) r.optDouble("units", 0.0).toString() else "Yanıt alınmadı")
+                        if (r.optDouble("units", 0.0) > 0) append(" ünite")
+                        if (r.optString("note").isNotBlank()) append("\nNot: ").append(r.optString("note"))
+                    }
+                    textSize = 13f
+                    setTextColor(Color.rgb(45, 65, 50))
+                    setPadding(dp(10), dp(10), dp(10), dp(10))
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(Color.WHITE)
+                        cornerRadius = dp(10).toFloat()
+                        setStroke(dp(1), Color.rgb(225, 234, 228))
+                    }
                 }
-                textSize = 13f
-                setTextColor(Color.rgb(45, 65, 50))
-                setPadding(dp(10), dp(10), dp(10), dp(10))
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(Color.WHITE)
-                    cornerRadius = dp(10).toFloat()
-                    setStroke(dp(1), Color.rgb(225, 234, 228))
-                }
+                recordsBox.addView(row, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8) })
             }
-            recordsBox.addView(row, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(8) })
         }
     }
 
