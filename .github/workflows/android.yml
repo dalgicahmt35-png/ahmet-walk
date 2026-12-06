@@ -1,9 +1,12 @@
-
 name: Ahmet Walk APK
 
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
+      - redesign-huseyin-amca
+  pull_request:
     branches:
       - main
 
