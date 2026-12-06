@@ -5,7 +5,7 @@ from typing import Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from video_engine import ComfyUIClient
@@ -170,3 +170,38 @@ async def download_job_video(job_id: str):
         media_type=media_type,
         headers={"Content-Disposition": f'inline; filename="{safe_name}"'},
     )
+
+
+# Serve the mobile PWA from the same origin as the API so uploads do not
+# require permissive cross-origin settings. Only explicit public files are exposed.
+WEB_ROOT = ROOT.parent
+
+
+@app.get("/", include_in_schema=False)
+def mobile_app():
+    return FileResponse(WEB_ROOT / "index.html")
+
+
+@app.get("/style.css", include_in_schema=False)
+def mobile_styles():
+    return FileResponse(WEB_ROOT / "style.css", media_type="text/css")
+
+
+@app.get("/app.js", include_in_schema=False)
+def mobile_script():
+    return FileResponse(WEB_ROOT / "app.js", media_type="application/javascript")
+
+
+@app.get("/manifest.webmanifest", include_in_schema=False)
+def mobile_manifest():
+    return FileResponse(WEB_ROOT / "manifest.webmanifest", media_type="application/manifest+json")
+
+
+@app.get("/icon.svg", include_in_schema=False)
+def mobile_icon():
+    return FileResponse(WEB_ROOT / "icon.svg", media_type="image/svg+xml")
+
+
+@app.get("/sw.js", include_in_schema=False)
+def mobile_service_worker():
+    return FileResponse(WEB_ROOT / "sw.js", media_type="application/javascript")
