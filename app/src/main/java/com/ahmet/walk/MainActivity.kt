@@ -68,6 +68,8 @@ class MainActivity : Activity() {
     private val assistantCheckpoints = listOf(60, 105, 135, 165, 180)
     private val assistantQuestionQueue = mutableListOf<String>()
     private var lastAssistantCheckpoint = -1
+    private var pendingCallFallback = false
+    private var pendingSecondWhatsAppMessage: String? = null
 
     private val updater = object : Runnable {
         override fun run() {
@@ -735,19 +737,24 @@ class MainActivity : Activity() {
                 setTextColor(Color.rgb(35, 75, 55))
                 setPadding(0, dp(8), 0, dp(4))
             })
-            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             val callButton = Button(this).apply {
-                text = "📞 Ara"
-                setOnClickListener { openDialer(phone) }
+                text = if (index == 0) "📞 1. kişiyi ara" else "📞 2. kişiyi ara"
+                setOnClickListener {
+                    if (index == 0) openFirstEmergencyCall() else openDialer(phone)
+                }
             }
-            val whatsappButton = Button(this).apply {
-                text = "🟢 WhatsApp"
-                setOnClickListener { openWhatsApp(phone, message) }
-            }
-            actions.addView(callButton, LinearLayout.LayoutParams(0, dp(52), 1f).apply { rightMargin = dp(6) })
-            actions.addView(whatsappButton, LinearLayout.LayoutParams(0, dp(52), 1f).apply { leftMargin = dp(6) })
-            panel.addView(actions)
+            panel.addView(callButton, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(50)
+            ).apply { bottomMargin = dp(5) })
         }
+        val whatsappBothButton = Button(this).apply {
+            text = "🟢 WhatsApp ile iki kişiye konum gönder"
+            isAllCaps = false
+            setOnClickListener { openWhatsAppToBoth(message) }
+        }
+        panel.addView(whatsappBothButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+        ).apply { topMargin = dp(8) })
         AlertDialog.Builder(this)
             .setTitle("🚨 ACİL DURUM")
             .setView(panel)
@@ -773,11 +780,22 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun openFirstEmergencyCall() {
+        pendingCallFallback = true
+        openDialer(assistantPhones[0])
+    }
+
+    private fun openWhatsAppToBoth(message: String) {
+        pendingSecondWhatsAppMessage = message
+        openWhatsApp(assistantPhones[0], message)
+    }
+
     private fun openWhatsApp(phone: String, message: String) {
         try {
             val url = "https://wa.me/${phone.replace("+", "")}?text=${Uri.encode(message)}"
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (_: Exception) {
+            pendingSecondWhatsAppMessage = null
             Toast.makeText(this, "WhatsApp açılamadı.", Toast.LENGTH_LONG).show()
         }
     }
@@ -890,6 +908,25 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         mapView.onResume()
+        if (pendingCallFallback) {
+            pendingCallFallback = false
+            AlertDialog.Builder(this)
+                .setTitle("İlk numaraya ulaşabildin mi?")
+                .setMessage("Ulaşamadıysan ikinci acil kişiyi arayabilirsin.")
+                .setPositiveButton("İkinci kişiyi ara") { _, _ -> openDialer(assistantPhones[1]) }
+                .setNegativeButton("Ulaştım", null)
+                .show()
+        }
+        val secondMessage = pendingSecondWhatsAppMessage
+        if (secondMessage != null) {
+            pendingSecondWhatsAppMessage = null
+            AlertDialog.Builder(this)
+                .setTitle("İkinci kişiye de gönderilsin mi?")
+                .setMessage("İlk WhatsApp görüşmesine mesajı gönderdiysen ikinci numaraya da aynı konum mesajını açabilirsin. Gönder düğmesine WhatsApp içinde sen basmalısın.")
+                .setPositiveButton("İkinci WhatsApp'ı aç") { _, _ -> openWhatsApp(assistantPhones[1], secondMessage) }
+                .setNegativeButton("Şimdi değil", null)
+                .show()
+        }
     }
 
     override fun onPause() {
