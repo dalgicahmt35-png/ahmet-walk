@@ -37,6 +37,9 @@ import org.maplibre.android.maps.Style
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.PropertyFactory
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 
 class MainActivity : Activity() {
 
@@ -689,18 +692,36 @@ class MainActivity : Activity() {
     }
 
     private fun showEmergencyDialog(reason: String) {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            try {
+                val cancellation = CancellationTokenSource()
+                LocationServices.getFusedLocationProviderClient(this)
+                    .getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cancellation.token)
+                    .addOnSuccessListener { location ->
+                        val url = if (location != null) "https://maps.google.com/?q=${location.latitude},${location.longitude}" else getCurrentLocationUrl()
+                        showEmergencyActions(reason, url)
+                    }
+                    .addOnFailureListener { showEmergencyActions(reason, getCurrentLocationUrl()) }
+                return
+            } catch (_: Exception) {}
+        }
+        showEmergencyActions(reason, getCurrentLocationUrl())
+    }
+
+    private fun showEmergencyActions(reason: String, locationUrl: String) {
         val message = buildString {
             append("Hüseyin kendisini iyi hissetmiyor. Lütfen hemen kendisiyle iletişime geçin. ")
             append(reason)
-            append("\\nKonum bağlantısı: ")
-            append(getCurrentLocationUrl().ifBlank { "GPS konumu henüz alınamadı." })
+            append("\nKonum bağlantısı: ")
+            append(locationUrl.ifBlank { "GPS konumu henüz alınamadı." })
         }
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(10), dp(18), dp(8))
         }
         panel.addView(TextView(this).apply {
-            text = "$reason\\n\\nÖnce ilk kişiyi ara; ulaşamazsan ikinci kişiyi ara. WhatsApp mesajını iki kişiye ayrı ayrı göndermelisin."
+            text = "$reason\n\nÖnce ilk kişiyi ara; ulaşamazsan ikinci kişiyi ara. WhatsApp mesajını iki kişiye ayrı ayrı göndermelisin."
             textSize = 15f
             setTextColor(Color.DKGRAY)
             setPadding(0, 0, 0, dp(12))
