@@ -15,8 +15,12 @@ import android.view.Gravity
 import android.view.ViewGroup
 import org.maplibre.android.MapLibre
 import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.location.LocationComponentActivationOptions
+import org.maplibre.android.location.modes.CameraMode
+import org.maplibre.android.location.modes.RenderMode
 
 class MainActivity : Activity() {
 
@@ -25,6 +29,8 @@ class MainActivity : Activity() {
     private lateinit var speedText: TextView
     private lateinit var statusText: TextView
     private lateinit var mapView: MapView
+
+    private var mapLibreMap: MapLibreMap? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private var isWalking = false
@@ -65,7 +71,12 @@ class MainActivity : Activity() {
         mapView.onCreate(savedInstanceState)
 
         mapView.getMapAsync { map ->
-            map.setStyle("https://tiles.openfreemap.org/styles/liberty")
+            mapLibreMap = map
+
+            map.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
+                enableMyLocation(style)
+            }
+
             map.cameraPosition = CameraPosition.Builder()
                 .target(LatLng(41.0082, 28.9784))
                 .zoom(11.0)
@@ -147,6 +158,39 @@ class MainActivity : Activity() {
         setContentView(scrollView)
     }
 
+    private fun enableMyLocation(style: org.maplibre.android.maps.Style) {
+        val fine = checkSelfPermission(
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        val coarse = checkSelfPermission(
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (!fine && !coarse) return
+
+        try {
+            val component = mapLibreMap?.locationComponent ?: return
+
+            if (!component.isLocationComponentActivated) {
+                val options =
+                    LocationComponentActivationOptions
+                        .builder(this, style)
+                        .useDefaultLocationEngine(true)
+                        .build()
+
+                component.activateLocationComponent(options)
+            }
+
+            component.isLocationComponentEnabled = true
+            component.renderMode = RenderMode.NORMAL
+            component.cameraMode = CameraMode.TRACKING
+
+        } catch (e: Exception) {
+            statusText.text = "Konum hatası: ${e.message}"
+        }
+    }
+
     private fun dp(value: Int): Int {
         return (value * resources.displayMetrics.density).toInt()
     }
@@ -176,6 +220,9 @@ class MainActivity : Activity() {
         ) == PackageManager.PERMISSION_GRANTED
 
         if (fine) {
+            mapLibreMap?.getStyle { style ->
+                enableMyLocation(style)
+            }
             startWalking()
         } else {
             requestPermissions(
@@ -221,6 +268,11 @@ class MainActivity : Activity() {
             grantResults.any {
                 it == PackageManager.PERMISSION_GRANTED
             }) {
+
+            mapLibreMap?.getStyle { style ->
+                enableMyLocation(style)
+            }
+
             checkPermissionAndStart()
         } else {
             statusText.text = "Konum izni verilmedi."
