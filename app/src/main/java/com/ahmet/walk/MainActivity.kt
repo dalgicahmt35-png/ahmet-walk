@@ -131,6 +131,7 @@ class MainActivity : Activity() {
             ) { style ->
                 addRouteLayer(style)
                 enableMyLocation(style)
+                showLatestHistoryRoute()
                 updateRouteLine()
             }
 
@@ -142,37 +143,107 @@ class MainActivity : Activity() {
 
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(20, 15, 20, 15)
-            setBackgroundColor(Color.rgb(245, 248, 245))
+            setPadding(dp(14), dp(12), dp(14), dp(18))
+            setBackgroundColor(Color.rgb(241, 246, 243))
         }
 
-        val title = TextView(this).apply {
-            text = "🚶 AHMET WALK"
-            textSize = 27f
-            setTextColor(Color.rgb(25, 110, 65))
-            gravity = Gravity.CENTER
+        fun makeCard(): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), Color.rgb(225, 234, 228))
+            }
         }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val titleBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titleBlock.addView(TextView(this).apply {
+            text = "AHMET WALK"
+            textSize = 24f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.rgb(22, 105, 65))
+        })
+        titleBlock.addView(TextView(this).apply {
+            text = "Yürüyüşünü takip et, güvende kal"
+            textSize = 12f
+            setTextColor(Color.GRAY)
+        })
+        header.addView(titleBlock, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(TextView(this).apply {
+            text = "AD"
+            textSize = 17f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(Color.rgb(22, 105, 65))
+            }
+        }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        layout.addView(header)
 
         statusText = TextView(this).apply {
             text = "Yürüyüşe hazır!"
-            textSize = 18f
-            gravity = Gravity.CENTER
+            textSize = 13f
+            setTextColor(Color.rgb(35, 90, 60))
+            setPadding(dp(4), dp(10), dp(4), dp(8))
         }
+        layout.addView(statusText)
+
+        val mapCard = makeCard()
+        mapCard.addView(TextView(this).apply {
+            text = "CANLI ROTA"
+            textSize = 12f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.rgb(70, 90, 78))
+            setPadding(0, 0, 0, dp(7))
+        })
+        mapCard.addView(mapView, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(190)
+        ))
+        layout.addView(mapCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(10) })
 
         distanceText = makeValue("0.00 km")
         timeText = makeValue("00:00:00")
         speedText = makeValue("0.0 km/sa")
-
-        val startButton = Button(this).apply {
-            text = "YÜRÜYÜŞÜ BAŞLAT"
-            setOnClickListener {
-                if (!isWalking) checkPermissionAndStart()
-            }
+        val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun statCard(label: String, value: TextView): LinearLayout {
+            val card = makeCard()
+            card.addView(TextView(this).apply {
+                text = label
+                textSize = 10f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(Color.GRAY)
+                gravity = Gravity.CENTER
+            })
+            value.textSize = 20f
+            value.setPadding(0, dp(4), 0, 0)
+            card.addView(value)
+            return card
         }
+        stats.addView(statCard("MESAFE", distanceText), LinearLayout.LayoutParams(0, dp(76), 1f).apply { rightMargin = dp(4) })
+        stats.addView(statCard("SÜRE", timeText), LinearLayout.LayoutParams(0, dp(76), 1f).apply { leftMargin = dp(4); rightMargin = dp(4) })
+        stats.addView(statCard("HIZ", speedText), LinearLayout.LayoutParams(0, dp(76), 1f).apply { leftMargin = dp(4) })
+        layout.addView(stats, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(10) })
 
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val startButton = Button(this).apply {
+            text = "▶ BAŞLAT"
+            isAllCaps = false
+            setOnClickListener { if (!isWalking) checkPermissionAndStart() }
+        }
         val stopButton = Button(this).apply {
-            text = "YÜRÜYÜŞÜ BİTİR"
+            text = "■ BİTİR"
+            isAllCaps = false
             setOnClickListener {
                 if (isWalking) {
                     val elapsed = ((SystemClock.elapsedRealtime() - startTime) / 1000).coerceAtLeast(0)
@@ -180,123 +251,87 @@ class MainActivity : Activity() {
                     val distanceKm = prefs.getFloat("distance_m", 0f) / 1000f
                     val averageSpeed = prefs.getFloat("speed_kmh", 0f)
                     saveWalkingSession(distanceKm, elapsed, averageSpeed)
-
                     val finalDistanceMeters = prefs.getFloat("distance_m", 0f)
                     val finalSteps = (finalDistanceMeters / 0.75f).roundToInt()
                     speak("Yürüyüş sona erdi. Toplam %.2f kilometre yürüdünüz. Yaklaşık %d adım attınız.".format(
                         Locale("tr", "TR"), distanceKm, finalSteps
                     ))
-
                     isWalking = false
                     stopVoiceAssistant()
                     handler.removeCallbacks(updater)
                     updateRouteLine()
                     refreshHistory()
-
-                    stopService(
-                        Intent(
-                            this@MainActivity,
-                            LocationTrackingService::class.java
-                        )
-                    )
-
+                    stopService(Intent(this@MainActivity, LocationTrackingService::class.java))
                     statusText.text = "Yürüyüş durduruldu."
                 }
             }
         }
+        controls.addView(startButton, LinearLayout.LayoutParams(0, dp(54), 1f).apply { rightMargin = dp(5) })
+        controls.addView(stopButton, LinearLayout.LayoutParams(0, dp(54), 1f).apply { leftMargin = dp(5) })
+        layout.addView(controls)
 
-        layout.addView(title)
-
-        // Developer attribution card (portrait photo can be added later).
-        val developerCard = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            setBackgroundColor(Color.WHITE)
-        }
-        val initials = TextView(this).apply {
-            text = "AD"
-            textSize = 18f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(Color.rgb(25, 110, 65))
-            }
-        }
-        developerCard.addView(initials, LinearLayout.LayoutParams(dp(52), dp(52)))
-        val developerInfo = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), 0, 0, 0)
-        }
-        developerInfo.addView(TextView(this).apply {
-            text = "AHMET DALGIÇ"
-            textSize = 16f
-            setTextColor(Color.rgb(25, 110, 65))
+        val emergencyCard = makeCard()
+        emergencyCard.addView(TextView(this).apply {
+            text = "ACİL YARDIM"
+            textSize = 13f
             setTypeface(null, android.graphics.Typeface.BOLD)
-        })
-        developerInfo.addView(TextView(this).apply {
-            text = "Ahmet Walk · Uygulama Geliştiricisi"
-            textSize = 12f
-            setTextColor(Color.DKGRAY)
-        })
-        developerCard.addView(developerInfo, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        layout.addView(developerCard, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(10); bottomMargin = dp(10) })
-
-        val attribution = TextView(this).apply {
-            text = "Bu uygulama Ahmet Dalgıç tarafından geliştirilmiştir."
-            textSize = 12f
+            setTextColor(Color.rgb(175, 35, 35))
             gravity = Gravity.CENTER
-            setTextColor(Color.GRAY)
-            setPadding(dp(4), dp(4), dp(4), dp(8))
-        }
-        layout.addView(attribution)
-        layout.addView(statusText)
-
-        layout.addView(
-            mapView,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(280)
-            )
-        )
-
-        layout.addView(makeLabel("MESAFE"))
-        layout.addView(distanceText)
-        layout.addView(makeLabel("SÜRE"))
-        layout.addView(timeText)
-        layout.addView(makeLabel("ORTALAMA HIZ"))
-        layout.addView(speedText)
-        layout.addView(startButton)
-        layout.addView(stopButton)
-
+        })
         val emergencyButton = Button(this).apply {
-            text = "ACİL DURUM — OĞLUNA ULAŞ"
-            textSize = 16f
+            text = "🚨 ACİL DURUM — İLETİŞİME GEÇ"
+            textSize = 14f
+            isAllCaps = false
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(190, 35, 35))
+            setBackgroundColor(Color.rgb(185, 40, 40))
             setOnClickListener { showEmergencyDialog("Hüseyin acil yardım istiyor.") }
         }
-        layout.addView(emergencyButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(58)
-        ).apply { topMargin = dp(10); bottomMargin = dp(8) })
-
-        layout.addView(TextView(this).apply {
-            text = "HÜSEYİN İÇİN SESLİ SAĞLIK ASİSTANI\nYürüyüş sırasında otomatik sesli soru ve yanıt"
-            textSize = 13f
-            gravity = Gravity.CENTER
-            setTextColor(Color.rgb(25, 110, 65))
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+        emergencyCard.addView(emergencyButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+        ).apply { topMargin = dp(6) })
+        emergencyCard.addView(TextView(this).apply {
+            text = "📞 Önce ilk numara; ulaşamazsan ikinci numara. WhatsApp konumu iki kişiye ayrı ayrı gönderilir."
+            textSize = 11f
+            setTextColor(Color.GRAY)
+            setPadding(0, dp(5), 0, 0)
         })
+        layout.addView(emergencyCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(10) })
 
-        layout.addView(makeLabel("YÜRÜYÜŞ GEÇMİŞİ"))
+        val healthCard = makeCard()
+        healthCard.addView(TextView(this).apply {
+            text = "🎙 HÜSEYİN İÇİN SESLİ ASİSTAN"
+            textSize = 13f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.rgb(22, 105, 65))
+        })
+        healthCard.addView(TextView(this).apply {
+            text = "Başlangıçta sağlık soruları; 60, 105, 135, 165 ve 180. dakikalarda otomatik kontrol."
+            textSize = 11f
+            setTextColor(Color.DKGRAY)
+            setPadding(0, dp(5), 0, 0)
+        })
+        layout.addView(healthCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(10) })
+
+        val historyCard = makeCard()
+        historyCard.addView(TextView(this).apply {
+            text = "GEÇMİŞ YÜRÜYÜŞLER"
+            textSize = 13f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.rgb(22, 105, 65))
+            setPadding(0, 0, 0, dp(5))
+        })
         historyContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(8), 0, dp(8))
+            setPadding(0, dp(3), 0, 0)
         }
-        layout.addView(historyContainer)
+        historyCard.addView(historyContainer)
+        layout.addView(historyCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(10) })
         refreshHistory()
 
         val scrollView = ScrollView(this)
@@ -412,6 +447,16 @@ class MainActivity : Activity() {
             drawRoutePoints(points, false)
         } catch (_: Exception) {
         }
+    }
+
+    private fun showLatestHistoryRoute() {
+        try {
+            val history = JSONArray(getSharedPreferences("AhmetWalk", MODE_PRIVATE).getString("walk_history", "[]"))
+            if (history.length() == 0) return
+            val latest = history.optJSONObject(history.length() - 1) ?: return
+            val points = JSONArray(latest.optString("route_points", "[]"))
+            if (points.length() >= 2) drawRoutePoints(points, true)
+        } catch (_: Exception) {}
     }
 
     private fun showHistoryRoute(session: JSONObject) {
