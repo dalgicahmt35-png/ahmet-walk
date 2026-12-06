@@ -15,6 +15,9 @@ import android.view.Gravity
 import android.view.ViewGroup
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import org.maplibre.android.MapLibre
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.MapLibreMap
@@ -35,6 +38,7 @@ class MainActivity : Activity() {
     private lateinit var speedText: TextView
     private lateinit var statusText: TextView
     private lateinit var mapView: MapView
+    private lateinit var historyContainer: LinearLayout
 
     private var mapLibreMap: MapLibreMap? = null
     private var routeSource: GeoJsonSource? = null
@@ -131,9 +135,16 @@ class MainActivity : Activity() {
             text = "YÜRÜYÜŞÜ BİTİR"
             setOnClickListener {
                 if (isWalking) {
+                    val elapsed = ((SystemClock.elapsedRealtime() - startTime) / 1000).coerceAtLeast(0)
+                    val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
+                    val distanceKm = prefs.getFloat("distance_m", 0f) / 1000f
+                    val averageSpeed = prefs.getFloat("speed_kmh", 0f)
+                    saveWalkingSession(distanceKm, elapsed, averageSpeed)
+
                     isWalking = false
                     handler.removeCallbacks(updater)
                     updateRouteLine()
+                    refreshHistory()
 
                     stopService(
                         Intent(
@@ -167,9 +178,88 @@ class MainActivity : Activity() {
         layout.addView(startButton)
         layout.addView(stopButton)
 
+        layout.addView(makeLabel("YÜRÜYÜŞ GEÇMİŞİ"))
+        historyContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        layout.addView(historyContainer)
+        refreshHistory()
+
         val scrollView = ScrollView(this)
         scrollView.addView(layout)
         setContentView(scrollView)
+    }
+
+    private fun saveWalkingSession(distanceKm: Float, durationSeconds: Long, averageSpeed: Float) {
+        val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
+        val history = try {
+            JSONArray(prefs.getString("walk_history", "[]"))
+        } catch (_: Exception) {
+            JSONArray()
+        }
+
+        val session = JSONObject().apply {
+            put("date", System.currentTimeMillis())
+            put("distance_km", distanceKm.toDouble())
+            put("duration_seconds", durationSeconds)
+            put("average_speed", averageSpeed.toDouble())
+        }
+        history.put(session)
+
+        // Keep the 30 most recent walks.
+        val trimmed = JSONArray()
+        val first = (history.length() - 30).coerceAtLeast(0)
+        for (i in first until history.length()) {
+            trimmed.put(history.getJSONObject(i))
+        }
+        prefs.edit().putString("walk_history", trimmed.toString()).apply()
+    }
+
+    private fun refreshHistory() {
+        if (!::historyContainer.isInitialized) return
+        historyContainer.removeAllViews()
+
+        val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
+        val history = try {
+            JSONArray(prefs.getString("walk_history", "[]"))
+        } catch (_: Exception) {
+            JSONArray()
+        }
+
+        if (history.length() == 0) {
+            val empty = makeLabel("Henüz kayıtlı yürüyüş yok.")
+            historyContainer.addView(empty)
+            return
+        }
+
+        val dateFormat = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("tr", "TR"))
+        for (i in history.length() - 1 downTo 0) {
+            val session = history.optJSONObject(i) ?: continue
+            val date = dateFormat.format(Date(session.optLong("date")))
+            val distance = session.optDouble("distance_km", 0.0)
+            val duration = session.optLong("duration_seconds", 0L)
+            val hours = duration / 3600
+            val minutes = (duration % 3600) / 60
+            val seconds = duration % 60
+            val speed = session.optDouble("average_speed", 0.0)
+
+            val item = TextView(this).apply {
+                text = "$date\\nMesafe: %.2f km   Süre: %02d:%02d:%02d   Hız: %.1f km/sa".format(
+                    Locale("tr", "TR"), distance, hours, minutes, seconds, speed
+                )
+                textSize = 14f
+                setTextColor(Color.rgb(45, 65, 50))
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                setBackgroundColor(Color.WHITE)
+            }
+            val params = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            params.bottomMargin = dp(8)
+            historyContainer.addView(item, params)
+        }
     }
 
     private fun addRouteLayer(style: Style) {
