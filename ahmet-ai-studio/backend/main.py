@@ -48,10 +48,10 @@ def health():
 @app.get("/api/models")
 def model_profiles():
     return {
-        "recommended_human": "wan-animate",
-        "recommended_object": "comfyui-3d-or-controlled-i2v-workflow",
+        "recommended_human": "wan2.2-ti2v-5b-general-i2v",
+        "recommended_object": "wan2.2-ti2v-5b-general-i2v",
         "cinematic_candidate": "hunyuanvideo-1.5-i2v",
-        "note": "A workflow and its model weights must be installed locally. This API does not download large model weights automatically.",
+        "note": "Both modes currently use the included Wan 2.2 TI2V 5B general image-to-video workflow. Wan-Animate and CAD/Blender exact-geometry paths are not yet integrated. The Colab notebook installs the model weights.",
     }
 
 
