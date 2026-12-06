@@ -1,5 +1,6 @@
 import copy
 import json
+import secrets
 from pathlib import Path
 from urllib.parse import quote
 
@@ -77,6 +78,8 @@ class ComfyUIClient:
         if isinstance(value, list):
             return [ComfyUIClient._replace_tokens(item, replacements) for item in value]
         if isinstance(value, str):
+            if value in replacements:
+                return replacements[value]
             for token, replacement in replacements.items():
                 value = value.replace(token, str(replacement))
             return value
@@ -99,7 +102,7 @@ class ComfyUIClient:
         replacements = {
             "__IMAGE__": uploaded_image,
             "__PROMPT__": prompt,
-            "__SEED__": "randomize",
+            "__SEED__": secrets.randbelow(2**32),
             "__FRAMES__": duration_seconds * 16 + 1,
             "__WIDTH__": width,
             "__HEIGHT__": height,
