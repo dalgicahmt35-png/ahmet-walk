@@ -1,50 +1,57 @@
 import os
-from fastapi import FastAPI, HTTPException
+import uuid
+from pathlib import Path
+from typing import Literal
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
+
 from video_engine import ComfyUIClient
 
-app = FastAPI(title="Ahmet AI Studio API", version="0.2.0")
+ROOT = Path(__file__).resolve().parent
+app = FastAPI(title="Ahmet AI Studio API", version="0.3.0")
+allowed_origins = [item.strip() for item in os.getenv("ALLOWED_ORIGINS", "").split(",") if item.strip()]
+if allowed_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=allowed_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type"],
+    )
+
 comfy = ComfyUIClient(
     base_url=os.getenv("COMFYUI_URL", "http://127.0.0.1:8188"),
-    workflow_path=os.getenv("COMFYUI_WORKFLOW", "workflows/hunyuan_i2v_api.json"),
+    workflow_paths={
+        "human": ROOT / os.getenv("HUMAN_WORKFLOW", "workflows/human_i2v_api.json"),
+        "object": ROOT / os.getenv("OBJECT_WORKFLOW", "workflows/object_i2v_api.json"),
+    },
 )
+jobs: dict[str, dict] = {}
+MAX_IMAGE_BYTES = 15 * 1024 * 1024
 
 
 class ProjectDraft(BaseModel):
-    prompt: str = Field(min_length=1, max_length=1200)
+    prompt: str = Field(min_length=1, max_length=1000)
     duration_seconds: int = Field(ge=5, le=60)
     aspect_ratio: str = Field(pattern=r"^(9:16|16:9|1:1)$")
+    mode: Literal["human", "object"] = "human"
 
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "app": "Ahmet AI Studio", "version": "0.2.0"}
+    return {"status": "ok", "app": "Ahmet AI Studio", "version": "0.3.0"}
 
 
 @app.get("/api/models")
 def model_profiles():
     return {
-        "recommended": "hunyuanvideo-1.5-i2v",
-        "fallback": "wan-2.2",
-        "note": "Model weights are open to download subject to each model's license. Local GPU compute is still required.",
-        "profiles": [
-            {
-                "id": "hunyuanvideo-1.5-i2v",
-                "name": "HunyuanVideo 1.5 Image-to-Video",
-                "role": "quality-first candidate",
-                "minimum_vram_gb": 14,
-                "resolution_target": "480p first; upscale after generation",
-                "license": "Tencent Hunyuan Community License; review its terms before use",
-            },
-            {
-                "id": "wan-2.2",
-                "name": "Wan 2.2",
-                "role": "alternative image-to-video model",
-                "minimum_vram_gb": None,
-                "resolution_target": "depends on selected checkpoint and quantization",
-                "license": "check the exact checkpoint license",
-            },
-        ],
+        "recommended_human": "wan-animate",
+        "recommended_object": "comfyui-3d-or-controlled-i2v-workflow",
+        "cinematic_candidate": "hunyuanvideo-1.5-i2v",
+        "note": "A workflow and its model weights must be installed locally. This API does not download large model weights automatically.",
     }
 
 
@@ -60,20 +67,106 @@ def validate_project(project: ProjectDraft):
         "status": "draft_ready",
         "duration_seconds": project.duration_seconds,
         "aspect_ratio": project.aspect_ratio,
-        "generation_available": False,
-        "message": "Taslak doğrulandı. Video motorunu etkinleştirmek için ComfyUI, model ağırlıkları ve I2V workflow dosyası kurulmalıdır.",
+        "mode": project.mode,
     }
 
 
-@app.post("/api/projects/submit")
-async def submit_project(project: ProjectDraft):
-    status = await comfy.status()
-    if not status["available"]:
+@app.post("/api/jobs")
+async def create_job(
+    image: UploadFile = File(...),
+    prompt: str = Form(..., min_length=1, max_length=1000),
+    mode: Literal["human", "object"] = Form("human"),
+    duration_seconds: int = Form(5, ge=5, le=60),
+    aspect_ratio: Literal["9:16", "16:9", "1:1"] = Form("9:16"),
+):
+    if duration_seconds != 5:
+        raise HTTPException(
+            status_code=422,
+            detail="İlk kalite testi 5 saniye ile sınırlı. Uzun videoları kısa sahneleri birleştirerek sonraki sürümde açacağız.",
+        )
+    if image.content_type not in {"image/jpeg", "image/png", "image/webp"}:
+        raise HTTPException(status_code=415, detail="Yalnızca JPG, PNG veya WEBP yükleyebilirsin.")
+
+    image_bytes = await image.read()
+    if not image_bytes or len(image_bytes) > MAX_IMAGE_BYTES:
+        raise HTTPException(status_code=413, detail="Fotoğraf boş veya 15 MB sınırından büyük.")
+
+    engine = await comfy.status()
+    if not engine["available"]:
+        raise HTTPException(status_code=503, detail="Video üretim bilgisayarı şu anda çevrimdışı veya ComfyUI çalışmıyor.")
+    if not engine["workflow_configured"]:
         raise HTTPException(
             status_code=503,
-            detail="Yerel ComfyUI motoru bağlı değil. Önce GPU sunucusunu ve modeli kurmalıyız.",
+            detail=f"{mode} modu için doğrulanmış ComfyUI workflow dosyası henüz kurulmadı.",
         )
-    raise HTTPException(
-        status_code=501,
-        detail="Motor bağlantısı algılandı; seçilen model için doğrulanmış image-to-video workflow henüz eklenmedi.",
+
+    try:
+        workflow = comfy.load_workflow(mode)
+        uploaded_name = await comfy.upload_image(image_bytes, image.filename or "source.png")
+        workflow = comfy.prepare_workflow(
+            workflow=workflow,
+            uploaded_image=uploaded_name,
+            prompt=prompt.strip(),
+            duration_seconds=duration_seconds,
+            aspect_ratio=aspect_ratio,
+        )
+        prompt_id = await comfy.queue_workflow(workflow)
+    except FileNotFoundError:
+        raise HTTPException(status_code=503, detail="Seçilen üretim workflow dosyası bulunamadı.")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+    job_id = str(uuid.uuid4())
+    jobs[job_id] = {
+        "job_id": job_id,
+        "prompt_id": prompt_id,
+        "mode": mode,
+        "status": "queued",
+        "prompt": prompt.strip(),
+        "duration_seconds": duration_seconds,
+        "aspect_ratio": aspect_ratio,
+    }
+    return {"job_id": job_id, "status": "queued", "message": "İş ComfyUI kuyruğuna eklendi."}
+
+
+@app.get("/api/jobs/{job_id}")
+async def get_job(job_id: str):
+    job = jobs.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Üretim işi bulunamadı veya sunucu yeniden başlatıldı.")
+    try:
+        result = await comfy.get_job_result(job["prompt_id"])
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    if result["status"] == "completed":
+        job["status"] = "completed"
+        job["video"] = result["video"]
+    elif result["status"] == "failed":
+        job["status"] = "failed"
+    else:
+        job["status"] = result["status"]
+    return {
+        "job_id": job_id,
+        "status": job["status"],
+        "video_url": f"/api/jobs/{job_id}/video" if job.get("video") else None,
+        "message": "Video hazır." if job["status"] == "completed" else "Video hazırlanıyor.",
+    }
+
+
+@app.get("/api/jobs/{job_id}/video")
+async def download_job_video(job_id: str):
+    job = jobs.get(job_id)
+    if not job or not job.get("video"):
+        raise HTTPException(status_code=404, detail="Video henüz hazır değil.")
+    try:
+        video_bytes, filename, media_type = await comfy.download_output(job["video"])
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    safe_name = Path(filename).name or "ahmet-ai-video.mp4"
+    return Response(
+        content=video_bytes,
+        media_type=media_type,
+        headers={"Content-Disposition": f'inline; filename="{safe_name}"'},
     )
