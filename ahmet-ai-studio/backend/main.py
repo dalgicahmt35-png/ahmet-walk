@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from video_engine import ComfyUIClient
 
 ROOT = Path(__file__).resolve().parent
-app = FastAPI(title="Ahmet AI Studio API", version="0.3.0")
+app = FastAPI(title="Ahmet AI Studio API", version="0.4.0")
 allowed_origins = [item.strip() for item in os.getenv("ALLOWED_ORIGINS", "").split(",") if item.strip()]
 if allowed_origins:
     app.add_middleware(
@@ -42,7 +42,7 @@ class ProjectDraft(BaseModel):
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "app": "Ahmet AI Studio", "version": "0.3.0"}
+    return {"status": "ok", "app": "Ahmet AI Studio", "version": "0.4.0"}
 
 
 @app.get("/api/models")
