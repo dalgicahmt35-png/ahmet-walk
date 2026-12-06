@@ -13,206 +13,140 @@ import java.util.Date
 import java.util.Locale
 
 class DiabetesTrackerActivity : Activity() {
-    private val periods = listOf("Sabah", "Öğle", "Akşam", "Gece")
-    private lateinit var recordsBox: LinearLayout
-    private lateinit var chartBox: LinearLayout
-    private lateinit var rangeSpinner: Spinner
-    private lateinit var glucoseInput: EditText
-    private lateinit var unitsInput: EditText
-    private lateinit var periodSpinner: Spinner
-    private lateinit var mealStateSpinner: Spinner
-    private val dateFormat = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("tr", "TR"))
+    private val meals = listOf("Sabah", "Öğle", "Akşam", "Gece")
+    private data class Fields(val fasting: EditText, val post: EditText, val insulin: EditText)
+    private val fields = linkedMapOf<String, Fields>()
+    private lateinit var history: LinearLayout
+    private lateinit var chart: LinearLayout
+    private lateinit var range: Spinner
+    private val dateFormat = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("tr","TR"))
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        buildScreen()
-        refresh()
-    }
+    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); buildScreen(); refresh() }
 
     private fun buildScreen() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(20))
-            setBackgroundColor(Color.rgb(241, 246, 243))
-        }
-        root.addView(TextView(this).apply {
-            text = "KAN ŞEKERİ VE İNSÜLİN TAKİBİ"
-            textSize = 22f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(22, 105, 65))
-        })
-        root.addView(TextView(this).apply {
-            text = "Açlık, tokluk ve uygulanan insülin kayıtları"
-            textSize = 13f
-            setTextColor(Color.DKGRAY)
-            setPadding(0, dp(4), 0, dp(12))
-        })
-
-        val chartCard = card()
-        chartCard.addView(title("GRAFİK VE DÖNEMSEL ANALİZ"))
-        rangeSpinner = spinner(listOf("Haftalık", "Aylık", "Yıllık"))
-        chartCard.addView(rangeSpinner)
-        rangeSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+        val root = LinearLayout(this).apply { orientation=1; setPadding(dp(16),dp(14),dp(16),dp(20)); setBackgroundColor(Color.rgb(241,246,243)) }
+        root.addView(label("KAN ŞEKERİ VE İNSÜLİN TAKİBİ",22,true,Color.rgb(22,105,65)))
+        root.addView(label("Açlık, tokluk ve uygulanan insülin kayıtları",13,false,Color.DKGRAY))
+        val graph = card()
+        graph.addView(label("GRAFİK VE DÖNEMSEL ANALİZ",14,true,Color.rgb(22,105,65)))
+        range = Spinner(this).apply { adapter=ArrayAdapter(this@DiabetesTrackerActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Haftalık","Aylık","Yıllık")) }
+        graph.addView(range)
+        range.onItemSelectedListener = object: AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) { refreshChart() }
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?,view:android.view.View?,position:Int,id:Long) { refreshChart() }
         }
-        val legend = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, dp(4)) }
-        legend.addView(legendItem("● Açlık", Color.rgb(28, 117, 83)))
-        legend.addView(legendItem("● Tokluk", Color.rgb(45, 112, 180)))
-        chartCard.addView(legend)
-        chartBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        chartCard.addView(chartBox)
-        root.addView(chartCard)
+        val legend=LinearLayout(this).apply { orientation=0 }
+        legend.addView(label("● Açlık",12,true,Color.rgb(28,117,83)))
+        legend.addView(label("     ● Tokluk",12,true,Color.rgb(45,112,180)))
+        graph.addView(legend)
+        chart=LinearLayout(this).apply { orientation=1 }
+        graph.addView(chart); root.addView(graph)
 
-        val form = card()
-        form.addView(title("YENİ KAYIT"))
-        periodSpinner = spinner(periods)
-        addField(form, "Günün hangi kontrolü?", periodSpinner)
-        glucoseInput = edit("Kan şekeri (mg/dL)")
-        glucoseInput.inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-        addField(form, "Kan şekeri değeri", glucoseInput)
-        mealStateSpinner = spinner(listOf("Açlık ölçümü", "Tokluk ölçümü"))
-        addField(form, "Ölçüm türü", mealStateSpinner)
-        unitsInput = edit("Yapılan insülin ünitesi (isteğe bağlı)")
-        unitsInput.inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-        addField(form, "Uygulanan insülin (ünite)", unitsInput)
+        val form=card()
+        form.addView(label("GÜNLÜK ELLE KAYIT",14,true,Color.rgb(22,105,65)))
+        form.addView(label("Her öğünün açlık, tokluk ve iğne miktarını ayrı kutulara yaz. Boş alanlar kaydedilmez.",12,false,Color.DKGRAY))
+        meals.forEach { meal ->
+            val section=LinearLayout(this).apply {
+                orientation=1; setPadding(dp(10),dp(9),dp(10),dp(10))
+                background=android.graphics.drawable.GradientDrawable().apply { setColor(Color.rgb(247,250,248)); cornerRadius=dp(12).toFloat(); setStroke(dp(1),Color.rgb(225,234,228)) }
+            }
+            section.addView(label(meal.uppercase(Locale("tr","TR")),14,true,Color.rgb(22,105,65)))
+            val f=numberInput("Açlık kan şekeri (mg/dL)")
+            val p=numberInput("Tokluk kan şekeri (mg/dL)")
+            val u=numberInput("İğne miktarı (ünite)")
+            addField(section,"Açlık",f); addField(section,"Tokluk",p); addField(section,"İğne miktarı",u)
+            fields[meal]=Fields(f,p,u)
+            form.addView(section,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(9) })
+        }
         form.addView(Button(this).apply {
-            text = "Kaydı kaydet"
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(22, 105, 65))
-            setOnClickListener { saveManualRecord() }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(8) })
-        form.addView(Button(this).apply {
-            text = "🎙 Sesli ölçüm ve insülin kaydı"
-            isAllCaps = false
-            setOnClickListener { startActivity(android.content.Intent(this@DiabetesTrackerActivity, VoiceDiabetesEntryActivity::class.java)) }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(6) })
+            text="Günlük kayıtları kaydet"; isAllCaps=false; setTextColor(Color.WHITE); setBackgroundColor(Color.rgb(22,105,65))
+            setOnClickListener { saveManualRecords() }
+        },LinearLayout.LayoutParams(-1,dp(50)))
         root.addView(form)
-
-        val history = card()
-        history.addView(title("KAYIT GEÇMİŞİ"))
-        history.addView(TextView(this).apply {
-            text = "Her ölçüm ayrı kaydedilir. Aynı günün açlık ve tokluk kayıtları birbirinin üzerine yazılmaz."
-            textSize = 12f
-            setTextColor(Color.GRAY)
-        })
-        recordsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        history.addView(recordsBox)
-        root.addView(history)
-        root.addView(Button(this).apply { text = "Geri dön"; isAllCaps = false; setOnClickListener { finish() } })
-        val scroll = ScrollView(this)
-        scroll.addView(root)
-        setContentView(scroll)
+        val hist=card(); hist.addView(label("KAYIT GEÇMİŞİ",14,true,Color.rgb(22,105,65)))
+        history=LinearLayout(this).apply { orientation=1 }; hist.addView(history); root.addView(hist)
+        root.addView(Button(this).apply { text="Geri dön"; isAllCaps=false; setOnClickListener { finish() } })
+        setContentView(ScrollView(this).apply { addView(root) })
     }
 
-    private fun saveManualRecord() {
-        val glucose = glucoseInput.text.toString().trim().replace(',', '.').toDoubleOrNull()
-        val unitsText = unitsInput.text.toString().trim()
-        val units = if (unitsText.isBlank()) null else unitsText.replace(',', '.').toDoubleOrNull()
-        if (glucose == null || glucose !in 20.0..800.0 || (unitsText.isNotBlank() && (units == null || units !in 0.0..300.0))) {
-            Toast.makeText(this, "Kan şekeri ve varsa insülin ünitesini kontrol et.", Toast.LENGTH_LONG).show()
-            return
+    private fun saveManualRecords() {
+        val now=System.currentTimeMillis()
+        val additions=mutableListOf<JSONObject>()
+        for ((meal,f) in fields) {
+            val ft=f.fasting.text.toString().trim().replace(',','.')
+            val pt=f.post.text.toString().trim().replace(',','.')
+            val ut=f.insulin.text.toString().trim().replace(',','.')
+            val fasting=if(ft.isBlank()) null else ft.toDoubleOrNull()
+            val post=if(pt.isBlank()) null else pt.toDoubleOrNull()
+            val units=if(ut.isBlank()) null else ut.toDoubleOrNull()
+            if ((ft.isNotBlank()&&(fasting==null||fasting !in 20.0..800.0)) ||
+                (pt.isNotBlank()&&(post==null||post !in 20.0..800.0)) ||
+                (ut.isNotBlank()&&(units==null||units !in 0.0..300.0))) {
+                Toast.makeText(this,meal+" satırındaki değerleri kontrol et.",Toast.LENGTH_LONG).show(); return
+            }
+            if(fasting==null&&post==null&&units==null) continue
+            var unitsSaved=false
+            if(fasting!=null) {
+                additions.add(record(now+additions.size,meal,fasting,"Açlık ölçümü",units))
+                unitsSaved=units!=null
+            }
+            if(post!=null) additions.add(record(now+additions.size,meal,post,"Tokluk ölçümü",if(unitsSaved)null else units))
+            if(fasting==null&&post==null&&units!=null) additions.add(record(now+additions.size,meal,0.0,"İnsülin kaydı",units))
         }
-        val record = JSONObject().apply {
-            put("id", System.currentTimeMillis())
-            put("date", System.currentTimeMillis())
-            put("period", periodSpinner.selectedItem.toString())
-            put("glucose", glucose)
-            put("glucose_unit", "mg/dL")
-            put("meal_state", mealStateSpinner.selectedItem.toString())
-            if (units != null) put("units", units)
-            put("source", "manual")
-        }
-        val all = readRecords().apply { put(record) }
-        val saved = getSharedPreferences("AhmetWalk", MODE_PRIVATE).edit().putString("diabetes_records", all.toString()).commit()
-        if (saved) {
-            glucoseInput.text.clear(); unitsInput.text.clear()
-            refresh()
-            Toast.makeText(this, "Ölçüm ve varsa insülin kaydedildi.", Toast.LENGTH_SHORT).show()
-        } else Toast.makeText(this, "Kayıt kaydedilemedi. Tekrar dene.", Toast.LENGTH_LONG).show()
+        if(additions.isEmpty()){Toast.makeText(this,"Önce en az bir kutucuğu doldur.",Toast.LENGTH_LONG).show();return}
+        val all=readRecords(); additions.forEach { all.put(it) }
+        val ok=getSharedPreferences("AhmetWalk",MODE_PRIVATE).edit().putString("diabetes_records",all.toString()).commit()
+        if(ok){fields.values.forEach{it.fasting.text.clear();it.post.text.clear();it.insulin.text.clear()};refresh();Toast.makeText(this,additions.size.toString()+" kayıt kaydedildi.",Toast.LENGTH_SHORT).show()}
+        else Toast.makeText(this,"Kayıt kaydedilemedi.",Toast.LENGTH_LONG).show()
     }
 
-    private fun readRecords(): JSONArray = try {
-        JSONArray(getSharedPreferences("AhmetWalk", MODE_PRIVATE).getString("diabetes_records", "[]"))
-    } catch (_: Exception) { JSONArray() }
+    private fun record(id:Long,meal:String,glucose:Double,state:String,units:Double?)=JSONObject().apply {
+        put("id",id);put("date",System.currentTimeMillis());put("period",meal);put("glucose",glucose)
+        put("glucose_unit","mg/dL");put("meal_state",state);if(units!=null)put("units",units);put("source","manual")
+    }
 
+    private fun readRecords()=try { JSONArray(getSharedPreferences("AhmetWalk",MODE_PRIVATE).getString("diabetes_records","[]")) } catch(_:Exception){JSONArray()}
     private fun refresh() {
-        if (!::recordsBox.isInitialized) return
-        refreshChart()
-        recordsBox.removeAllViews()
-        val records = readRecords()
-        val sorted = (0 until records.length()).mapNotNull { records.optJSONObject(it) }.sortedByDescending { it.optLong("date") }
-        if (sorted.isEmpty()) {
-            recordsBox.addView(TextView(this).apply { text = "Henüz kayıt yok."; setTextColor(Color.GRAY); textSize = 14f })
-            return
-        }
+        if(!::history.isInitialized)return
+        refreshChart();history.removeAllViews()
+        val records=readRecords()
+        val sorted=(0 until records.length()).mapNotNull{records.optJSONObject(it)}.sortedByDescending{it.optLong("date")}
+        if(sorted.isEmpty()){history.addView(label("Henüz kayıt yok.",14,false,Color.GRAY));return}
         sorted.take(100).forEach { r ->
-            val glucose = r.optDouble("glucose", 0.0)
-            val units = if (r.has("units")) r.optDouble("units").toString() + " ünite" else "İnsülin bilgisi girilmedi"
-            val row = TextView(this).apply {
-                text = dateFormat.format(Date(r.optLong("date"))) + "  •  " + r.optString("period") + "\n" +
-                    r.optString("meal_state") + ": " + (if (glucose > 0) "$glucose mg/dL" else "Ölçüm yok") + "\nİnsülin: " + units
-                textSize = 13f
-                setTextColor(Color.rgb(45, 65, 50))
-                setPadding(dp(10), dp(10), dp(10), dp(10))
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(Color.WHITE); cornerRadius = dp(10).toFloat(); setStroke(dp(1), Color.rgb(225, 234, 228))
-                }
-            }
-            recordsBox.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(7) })
+            val g=r.optDouble("glucose",0.0)
+            val glucoseText=if(g>0)r.optString("meal_state")+": "+g+" mg/dL" else "Kan şekeri ölçümü yok"
+            val dose=if(r.has("units"))r.optDouble("units").toString()+" ünite" else "Girilmedi"
+            val item=label(dateFormat.format(Date(r.optLong("date")))+" • "+r.optString("period")+"\n"+glucoseText+"\nİğne: "+dose,13,false,Color.rgb(45,65,50))
+            item.setPadding(dp(10),dp(10),dp(10),dp(10))
+            item.background=android.graphics.drawable.GradientDrawable().apply{setColor(Color.WHITE);cornerRadius=dp(10).toFloat();setStroke(dp(1),Color.rgb(225,234,228))}
+            history.addView(item,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(7)})
         }
-        val doses = sorted.mapNotNull { if (it.has("units")) it.optDouble("units", -1.0).takeIf { v -> v >= 0 } else null }
-        recordsBox.addView(TextView(this).apply {
-            text = "Kayıtlı insülin uygulamaları: " + doses.size + "  •  Toplam: " + doses.sum() + " ünite"
-            textSize = 12f; setTextColor(Color.DKGRAY); setPadding(0, dp(8), 0, 0)
-        })
     }
-
     private fun refreshChart() {
-        if (!::chartBox.isInitialized || !::rangeSpinner.isInitialized) return
-        chartBox.removeAllViews()
-        val days = when (rangeSpinner.selectedItemPosition) { 1 -> 30; 2 -> 365; else -> 7 }
-        chartBox.addView(DiabetesChartView(this, readRecords(), days), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(220)))
-        val records = readRecords()
-        val cutoff = System.currentTimeMillis() - days * 86400000L
-        var fasting = 0; var post = 0; var insulin = 0.0
-        val fastingValues = mutableListOf<Double>()
-        val postValues = mutableListOf<Double>()
-        for (i in 0 until records.length()) {
-            val r = records.optJSONObject(i) ?: continue
-            if (r.optLong("date") < cutoff) continue
-            if (r.optDouble("glucose", 0.0) > 0) {
-                if (r.optString("meal_state").contains("Açlık")) { fasting++; fastingValues.add(r.optDouble("glucose")) }
-                if (r.optString("meal_state").contains("Tokluk")) { post++; postValues.add(r.optDouble("glucose")) }
-            }
-            if (r.has("units")) insulin += r.optDouble("units", 0.0)
+        if(!::chart.isInitialized||!::range.isInitialized)return
+        chart.removeAllViews()
+        val days=when(range.selectedItemPosition){1->30;2->365;else->7}
+        val records=readRecords()
+        chart.addView(DiabetesChartView(this,records,days),LinearLayout.LayoutParams(-1,dp(220)))
+        val cutoff=System.currentTimeMillis()-days*86400000L
+        val fasting=mutableListOf<Double>();val post=mutableListOf<Double>();var insulin=0.0
+        for(i in 0 until records.length()){
+            val r=records.optJSONObject(i)?:continue
+            if(r.optLong("date")<cutoff)continue
+            val g=r.optDouble("glucose",0.0)
+            if(g>0&&r.optString("meal_state").contains("Açlık"))fasting.add(g)
+            if(g>0&&r.optString("meal_state").contains("Tokluk"))post.add(g)
+            if(r.has("units"))insulin+=r.optDouble("units",0.0)
         }
-        fun stats(label: String, values: List<Double>): String {
-            if (values.isEmpty()) return label + ": kayıt yok"
-            return label + " ort. " + String.format(Locale("tr","TR"), "%.1f", values.average()) +
-                " • min " + values.minOrNull() + " • max " + values.maxOrNull() + " mg/dL"
+        fun stats(name:String,values:List<Double>):String {
+            if(values.isEmpty())return name+": kayıt yok"
+            return name+" ort. "+String.format(Locale("tr","TR"),"%.1f",values.average())+" • min "+values.minOrNull()+" • max "+values.maxOrNull()+" mg/dL"
         }
-        chartBox.addView(TextView(this).apply {
-            text = "Bu dönemde: " + fasting + " açlık • " + post + " tokluk ölçümü\n" +
-                stats("Açlık", fastingValues) + "\n" + stats("Tokluk", postValues) +
-                "\nKayıtlı insülin toplamı: " + String.format(Locale("tr","TR"), "%.1f", insulin) + " ünite"
-            textSize = 12f; setTextColor(Color.DKGRAY); setPadding(0, dp(6), 0, 0)
-        })
+        chart.addView(label(stats("Açlık",fasting)+"\n"+stats("Tokluk",post)+"\nKayıtlı insülin toplamı: "+String.format(Locale("tr","TR"),"%.1f",insulin)+" ünite",12,false,Color.DKGRAY))
     }
-
-    private fun card() = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL; setPadding(dp(13), dp(12), dp(13), dp(12))
-        background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(14).toFloat(); setStroke(dp(1), Color.rgb(225, 234, 228)) }
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) }
-    }
-    private fun title(value: String) = TextView(this).apply { text = value; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.rgb(22,105,65)); setPadding(0,0,0,dp(8)) }
-    private fun edit(hintText: String) = EditText(this).apply { hint = hintText; textSize = 14f; isSingleLine = true; setPadding(dp(10),dp(8),dp(10),dp(8)) }
-    private fun spinner(values: List<String>) = Spinner(this).apply { adapter = ArrayAdapter(this@DiabetesTrackerActivity, android.R.layout.simple_spinner_dropdown_item, values) }
-    private fun addField(parent: LinearLayout, label: String, field: android.view.View) {
-        parent.addView(TextView(this).apply { text = label; textSize = 12f; setTextColor(Color.DKGRAY); setPadding(0,dp(5),0,dp(2)) })
-        parent.addView(field, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
-    }
-    private fun legendItem(value: String, color: Int) = TextView(this).apply { text = value; textSize = 12f; setTextColor(color); setPadding(0,0,dp(16),0) }
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun card()=LinearLayout(this).apply{orientation=1;setPadding(dp(13),dp(12),dp(13),dp(12));background=android.graphics.drawable.GradientDrawable().apply{setColor(Color.WHITE);cornerRadius=dp(14).toFloat();setStroke(dp(1),Color.rgb(225,234,228))};layoutParams=LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)}}
+    private fun label(s:String,size:Float,bold:Boolean,color:Int)=TextView(this).apply{text=s;textSize=size;setTextColor(color);if(bold)typeface=Typeface.DEFAULT_BOLD;setPadding(0,dp(4),0,dp(4))}
+    private fun numberInput(h:String)=EditText(this).apply{hint=h;textSize=14f;isSingleLine=true;inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL;setPadding(dp(10),dp(7),dp(10),dp(7));background=android.graphics.drawable.GradientDrawable().apply{setColor(Color.WHITE);cornerRadius=dp(8).toFloat();setStroke(dp(1),Color.rgb(210,220,214))}}
+    private fun addField(parent:LinearLayout,name:String,input:EditText){parent.addView(label(name,12,false,Color.DKGRAY));parent.addView(input,LinearLayout.LayoutParams(-1,dp(45)))}
+    private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
 }
