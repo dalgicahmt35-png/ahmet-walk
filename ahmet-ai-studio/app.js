@@ -4,6 +4,8 @@ const uploadContent=document.getElementById('uploadContent');
 const photoPreview=document.getElementById('photoPreview');
 const stageImage=document.getElementById('stageImage');
 const stagePlaceholder=document.getElementById('stagePlaceholder');
+const generatedVideo=document.getElementById('generatedVideo');
+const downloadVideo=document.getElementById('downloadVideo');
 const removeImage=document.getElementById('removeImage');
 const promptInput=document.getElementById('prompt');
 const charCount=document.getElementById('charCount');
@@ -14,25 +16,52 @@ const toast=document.getElementById('toast');
 const modeMeta=document.getElementById('modeMeta');
 const outputMeta=document.getElementById('outputMeta');
 const promptHint=document.getElementById('promptHint');
+const generateButton=document.getElementById('generateButton');
+const engineNotice=document.getElementById('engineNotice');
+const connectionLabel=document.getElementById('connectionLabel');
+const connectionDot=document.getElementById('connectionDot');
+const API_BASE=(window.AHMET_API_BASE||'').replace(/\/$/,'');
 let currentImageUrl=null;
+let selectedFile=null;
 let selectedMode='human';
 let toastTimer=null;
-function notify(message){toast.textContent=message;toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),3200)}
+let activeVideoUrl=null;
+function apiUrl(path){return API_BASE+path}
+function notify(message){toast.textContent=message;toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),4200)}
+function setConnection(online,label){connectionLabel.textContent=label;connectionDot.style.background=online?'#72d6a0':'#d69b72'}
+async function checkEngine(){
+ try{
+  const response=await fetch(apiUrl('/api/engine/status'),{cache:'no-store'});
+  if(!response.ok)throw new Error('API yanıt vermedi');
+  const data=await response.json();
+  if(data.available){setConnection(true,'Üretim bilgisayarı bağlı');engineNotice.textContent='Motor bağlı. Seçilen mod için ComfyUI workflow kurulumu ayrıca kontrol edilir.'}
+  else{setConnection(false,'Üretim motoru çevrimdışı');engineNotice.textContent='API erişilebilir ancak ComfyUI üretim motoru çalışmıyor.'}
+ }catch(error){setConnection(false,'API bağlantısı yok');engineNotice.textContent='Bu mobil arayüzün video üretmesi için API adresi ve ComfyUI motoru kurulmalıdır.'}
+}
 function loadImage(file){
  if(!file)return;
  if(!['image/jpeg','image/png','image/webp'].includes(file.type)){notify('Lütfen JPG, PNG veya WEBP fotoğraf seç.');return}
  if(file.size>15*1024*1024){notify('Fotoğraf boyutu 15 MB sınırını aşamaz.');return}
  if(currentImageUrl)URL.revokeObjectURL(currentImageUrl);
+ selectedFile=file;
  currentImageUrl=URL.createObjectURL(file);
  photoPreview.src=currentImageUrl;photoPreview.hidden=false;uploadContent.hidden=true;removeImage.hidden=false;
  stageImage.src=currentImageUrl;stageImage.hidden=false;stagePlaceholder.hidden=true;
+ generatedVideo.hidden=true;downloadVideo.hidden=true;
  projectStatus.textContent='Fotoğraf seçildi';
 }
 photoInput.addEventListener('change',e=>loadImage(e.target.files[0]));
 ['dragenter','dragover'].forEach(name=>uploadArea.addEventListener(name,e=>{e.preventDefault();uploadArea.classList.add('dragover')}));
 ['dragleave','drop'].forEach(name=>uploadArea.addEventListener(name,e=>{e.preventDefault();uploadArea.classList.remove('dragover')}));
 uploadArea.addEventListener('drop',e=>loadImage(e.dataTransfer.files[0]));
-removeImage.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(currentImageUrl)URL.revokeObjectURL(currentImageUrl);currentImageUrl=null;photoInput.value='';photoPreview.hidden=true;stageImage.hidden=true;uploadContent.hidden=false;stagePlaceholder.hidden=false;removeImage.hidden=true;projectStatus.textContent='Fotoğraf bekleniyor'});
+removeImage.addEventListener('click',e=>{
+ e.preventDefault();e.stopPropagation();
+ if(currentImageUrl)URL.revokeObjectURL(currentImageUrl);
+ if(activeVideoUrl)URL.revokeObjectURL(activeVideoUrl);
+ currentImageUrl=null;selectedFile=null;photoInput.value='';
+ photoPreview.hidden=true;stageImage.hidden=true;generatedVideo.hidden=true;downloadVideo.hidden=true;
+ uploadContent.hidden=false;stagePlaceholder.hidden=false;removeImage.hidden=true;projectStatus.textContent='Fotoğraf bekleniyor';
+});
 promptInput.addEventListener('input',()=>charCount.textContent=promptInput.value.length+' / 1000');
 document.querySelectorAll('.mode-card').forEach(button=>button.addEventListener('click',()=>{
  selectedMode=button.dataset.mode;
@@ -48,9 +77,55 @@ document.querySelectorAll('.mode-card').forEach(button=>button.addEventListener(
 document.getElementById('quickPrompts').addEventListener('click',e=>{const button=e.target.closest('[data-prompt]');if(!button)return;promptInput.value=button.dataset.prompt;charCount.textContent=promptInput.value.length+' / 1000'});
 function updateOutput(){outputMeta.textContent=duration.value+' saniye · '+ratio.value}
 duration.addEventListener('change',updateOutput);ratio.addEventListener('change',updateOutput);
-document.getElementById('generateButton').addEventListener('click',()=>{
- if(!currentImageUrl){notify('Önce galerinden bir fotoğraf seç.');document.getElementById('uploadArea').scrollIntoView({behavior:'smooth',block:'center'});return}
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function readError(response){
+ let body={};try{body=await response.json()}catch{}
+ return body.detail||body.message||('Sunucu hatası: '+response.status);
+}
+async function watchJob(jobId){
+ for(let attempt=0;attempt<1200;attempt++){
+  await sleep(3000);
+  const response=await fetch(apiUrl('/api/jobs/'+encodeURIComponent(jobId)),{cache:'no-store'});
+  if(!response.ok)throw new Error(await readError(response));
+  const job=await response.json();
+  if(job.status==='completed'){
+   const videoPath=apiUrl(job.video_url);
+   generatedVideo.src=videoPath;generatedVideo.hidden=false;stageImage.hidden=true;stagePlaceholder.hidden=true;
+   downloadVideo.href=videoPath;downloadVideo.hidden=false;
+   projectStatus.textContent='Video hazır';
+   return;
+  }
+  if(job.status==='failed')throw new Error('Video motoru üretimi tamamlayamadı. ComfyUI kuyruğunu ve model günlüklerini kontrol et.');
+  projectStatus.textContent=job.status==='queued'?'Üretim kuyruğunda':'Video üretiliyor';
+  generateButton.innerHTML='<span>◌</span> Video hazırlanıyor…';
+ }
+ throw new Error('Üretim uzun sürdü. İş sunucuda devam ediyor olabilir; durumunu daha sonra kontrol et.');
+}
+generateButton.addEventListener('click',async()=>{
+ if(!selectedFile){notify('Önce galerinden bir fotoğraf seç.');document.getElementById('uploadArea').scrollIntoView({behavior:'smooth',block:'center'});return}
  if(!promptInput.value.trim()){notify('Hareket açıklamasını yazmalısın.');promptInput.focus();return}
- projectStatus.textContent='Taslak hazır · Üretim motoru bekleniyor';
- notify('Taslağın hazır. Gerçek video üretimi bu sürümde henüz etkin değil.');
+ if(Number(duration.value)!==5){notify('İlk çalışan üretim testi 5 saniye. Uzun sahneleri sonraki aşamada birleştireceğiz.');return}
+ const originalLabel='<span>✦</span> 5 saniyelik videoyu üret <b>→</b>';
+ generateButton.disabled=true;generateButton.textContent='Fotoğraf gönderiliyor…';projectStatus.textContent='Sunucu bağlantısı kontrol ediliyor';
+ try{
+  const form=new FormData();
+  form.append('image',selectedFile,selectedFile.name);
+  form.append('prompt',promptInput.value.trim());
+  form.append('mode',selectedMode);
+  form.append('duration_seconds',duration.value);
+  form.append('aspect_ratio',ratio.value);
+  const response=await fetch(apiUrl('/api/jobs'),{method:'POST',body:form});
+  if(!response.ok)throw new Error(await readError(response));
+  const job=await response.json();
+  projectStatus.textContent='Üretim kuyruğunda';
+  notify('Üretim işi kuyruğa eklendi.');
+  await watchJob(job.job_id);
+  notify('Videon hazır. İzleyebilir veya telefonuna kaydedebilirsin.');
+ }catch(error){
+  projectStatus.textContent='Üretim başlatılamadı';
+  notify(error.message||'Beklenmeyen bir hata oluştu.');
+ }finally{
+  generateButton.disabled=false;generateButton.innerHTML=originalLabel;
+ }
 });
+checkEngine();
