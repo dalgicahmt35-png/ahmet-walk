@@ -507,6 +507,141 @@ class MainActivity : Activity() {
         }
     }
 
+
+    private fun startVoiceAssistant() {
+        if (!isWalking) return
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 101)
+            statusText.text = "Sesli asistan için mikrofon izni bekleniyor."
+            return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            statusText.text = "Bu telefonda konuşma tanıma hizmeti bulunamadı."
+            speak("Sesli asistan bu telefonda kullanılamıyor.")
+            return
+        }
+        try {
+            speechRecognizer?.destroy()
+            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            speechRecognizer?.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    statusText.text = "Sesli asistan aktif — Hüseyin'i dinliyorum."
+                }
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onError(error: Int) {
+                    if (voiceAssistantActive && isWalking) {
+                        assistantHandler.postDelayed({ startListeningForAnswer() }, 1200)
+                    }
+                }
+                override fun onResults(results: Bundle?) {
+                    val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    handleAssistantAnswer(words?.firstOrNull().orEmpty())
+                }
+                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+            voiceAssistantActive = true
+            assistantQuestionIndex = 0
+            assistantHandler.postDelayed({ askAssistantQuestion() }, 2500)
+        } catch (e: Exception) {
+            statusText.text = "Sesli asistan başlatılamadı: ${e.message}"
+        }
+    }
+
+    private fun askAssistantQuestion() {
+        if (!voiceAssistantActive || !isWalking) return
+        val question = assistantQuestions[assistantQuestionIndex]
+        assistantQuestionIndex = (assistantQuestionIndex + 1) % assistantQuestions.size
+        statusText.text = "Asistan soruyor: $question"
+        if (speechReady) {
+            textToSpeech?.speak(question, TextToSpeech.QUEUE_FLUSH, null, "health-question")
+        }
+        val waitMs = (question.length * 65L + 1200L).coerceAtLeast(3500L)
+        assistantHandler.postDelayed({ startListeningForAnswer() }, waitMs)
+    }
+
+    private fun startListeningForAnswer() {
+        if (!voiceAssistantActive || !isWalking) return
+        try {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            }
+            speechRecognizer?.startListening(intent)
+        } catch (_: Exception) {
+            assistantHandler.postDelayed({ startListeningForAnswer() }, 1500)
+        }
+    }
+
+    private fun handleAssistantAnswer(answer: String) {
+        if (!voiceAssistantActive || !isWalking) return
+        val normalized = answer.lowercase(Locale("tr", "TR"))
+        statusText.text = if (answer.isBlank()) "Yanıt algılanamadı; tekrar dinlenecek." else "Hüseyin'in yanıtı alındı."
+        val emergencyWords = listOf("kötü hissediyorum", "kendimi kötü", "başım dönüyor", "baş dönmesi",
+            "bayıl", "fenalaştım", "çok halsiz", "titriyorum", "soğuk ter", "yardım edin", "yardım et")
+        if (emergencyWords.any { normalized.contains(it) }) {
+            stopVoiceAssistant()
+            speak("Hüseyin, kendini kötü hissediyorsan yürüyüşü durdur. Acil iletişim ekranı açılıyor.")
+            assistantHandler.postDelayed({ showEmergencyDialog("Hüseyin kendisini kötü hissettiğini söyledi.") }, 1800)
+            return
+        }
+        assistantHandler.postDelayed({
+            if (voiceAssistantActive && isWalking) askAssistantQuestion()
+        }, 1800)
+    }
+
+    private fun stopVoiceAssistant() {
+        voiceAssistantActive = false
+        assistantHandler.removeCallbacksAndMessages(null)
+        try {
+            speechRecognizer?.cancel()
+            speechRecognizer?.destroy()
+        } catch (_: Exception) {}
+        speechRecognizer = null
+    }
+
+    private fun showEmergencyDialog(reason: String) {
+        val locationText = try {
+            val points = JSONArray(getSharedPreferences("AhmetWalk", MODE_PRIVATE).getString("route_points", "[]"))
+            if (points.length() > 0) {
+                val last = points.getJSONObject(points.length() - 1)
+                "https://maps.google.com/?q=${last.getDouble("lat")},${last.getDouble("lon")}"
+            } else ""
+        } catch (_: Exception) { "" }
+        val message = buildString {
+            append("Hüseyin kendisini iyi hissetmiyor. Lütfen hemen kendisiyle iletişime geçin. ")
+            append(reason)
+            if (locationText.isNotBlank()) append("\\nGüncel konum: $locationText")
+            else append("\\nGüncel GPS konumu henüz alınamadı.")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("ACİL DURUM")
+            .setMessage("$reason\\n\\nOğluna konumunu WhatsApp'tan gönderebilir veya telefonla arayabilirsin.")
+            .setPositiveButton("WhatsApp'ta konum gönder") { _, _ ->
+                val url = "https://wa.me/905425838582?text=${Uri.encode(message)}"
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                } catch (_: Exception) {
+                    Toast.makeText(this, "WhatsApp açılamadı.", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("OĞLUNU ARA") { _, _ ->
+                try {
+                    startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$assistantPhone")))
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Telefon uygulaması açılamadı.", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNeutralButton("İptal", null)
+            .show()
+    }
+
     private fun dp(value: Int): Int {
         return (value * resources.displayMetrics.density).toInt()
     }
@@ -564,6 +699,7 @@ class MainActivity : Activity() {
             lastAnnouncedHundredMeters = 0
 
             speak("Yürüyüş başlatıldı. İyi yürüyüşler!")
+            startVoiceAssistant()
             statusText.text = "GPS takip başladı!"
             handler.removeCallbacks(updater)
             handler.post(updater)
@@ -581,6 +717,15 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(
             requestCode, permissions, grantResults
         )
+
+        if (requestCode == 101) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && isWalking) {
+                startVoiceAssistant()
+            } else {
+                statusText.text = "Mikrofon izni verilmedi. Sesli asistan kapalı."
+            }
+            return
+        }
 
         if (requestCode == 100 &&
             grantResults.any {
@@ -629,6 +774,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         handler.removeCallbacks(updater)
+        stopVoiceAssistant()
         textToSpeech?.stop()
         textToSpeech?.shutdown()
         mapView.onDestroy()
