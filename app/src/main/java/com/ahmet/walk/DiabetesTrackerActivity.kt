@@ -176,15 +176,16 @@ class DiabetesTrackerActivity : Activity() {
                     append("  •  ")
                     append(r.optString("period"))
                     append("\nKan şekeri: ")
-                    append(r.optDouble("glucose", 0.0))
-                    append(" mg/dL (")
+                    append(if (r.optDouble("glucose", 0.0) > 0) r.optDouble("glucose", 0.0).toString() else "Yanıt alınmadı")
+                    if (r.optDouble("glucose", 0.0) > 0) append(" mg/dL")
+                    append(" (")
                     append(r.optString("meal_state"))
                     append(")")
                     append("\nİnsülin: ")
                     append(r.optString("insulin_type").ifBlank { "Belirtilmedi" })
                     append("  •  ")
-                    append(r.optDouble("units", 0.0))
-                    append(" ünite")
+                    append(if (r.optDouble("units", 0.0) > 0) r.optDouble("units", 0.0).toString() else "Yanıt alınmadı")
+                    if (r.optDouble("units", 0.0) > 0) append(" ünite")
                     if (r.optString("note").isNotBlank()) append("\nNot: ").append(r.optString("note"))
                 }
                 textSize = 13f
@@ -244,8 +245,8 @@ class DiabetesTrackerActivity : Activity() {
                 val r = records.optJSONObject(i) ?: continue
                 val lines = listOf(
                     dateFormat.format(Date(r.optLong("date"))) + "  |  " + r.optString("period"),
-                    "Kan sekeri: " + r.optDouble("glucose", 0.0) + " mg/dL (" + r.optString("meal_state") + ")",
-                    "Insulin: " + r.optString("insulin_type").ifBlank { "Belirtilmedi" } + "  |  " + r.optDouble("units", 0.0) + " unite",
+                    "Kan sekeri: " + (if (r.optDouble("glucose", 0.0) > 0) r.optDouble("glucose", 0.0).toString() + " mg/dL" else "Yanıt alınmadı") + " (" + r.optString("meal_state") + ")",
+                    "Insulin: " + r.optString("insulin_type").ifBlank { "Belirtilmedi" } + "  |  " + (if (r.optDouble("units", 0.0) > 0) r.optDouble("units", 0.0).toString() + " unite" else "Yanıt alınmadı"),
                     if (r.optString("note").isNotBlank()) "Not: " + r.optString("note") else ""
                 ).filter { it.isNotBlank() }
                 if (y + lines.size * 15f + 18f > pageHeight - 35f) newPage()
