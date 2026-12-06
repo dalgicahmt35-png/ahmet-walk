@@ -31,7 +31,7 @@ class WorkflowPreparationTests(unittest.TestCase):
         self.assertEqual(result["1"]["inputs"]["image"], "upload.png")
         self.assertEqual(result["2"]["inputs"]["text"], "A person walks")
         self.assertIsInstance(result["2"]["inputs"]["seed"], int)
-        self.assertEqual(result["2"]["inputs"]["frames"], 81)
+        self.assertEqual(result["2"]["inputs"]["frames"], 121)
         self.assertEqual(result["2"]["inputs"]["width"], 480)
         self.assertEqual(result["2"]["inputs"]["height"], 832)
 
