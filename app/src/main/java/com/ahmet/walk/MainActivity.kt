@@ -159,6 +159,53 @@ class MainActivity : Activity() {
         }
 
         layout.addView(title)
+
+        // Developer attribution card (portrait photo can be added later).
+        val developerCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setBackgroundColor(Color.WHITE)
+        }
+        val initials = TextView(this).apply {
+            text = "AD"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(Color.rgb(25, 110, 65))
+            }
+        }
+        developerCard.addView(initials, LinearLayout.LayoutParams(dp(52), dp(52)))
+        val developerInfo = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), 0, 0, 0)
+        }
+        developerInfo.addView(TextView(this).apply {
+            text = "AHMET DALGIÇ"
+            textSize = 16f
+            setTextColor(Color.rgb(25, 110, 65))
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        })
+        developerInfo.addView(TextView(this).apply {
+            text = "Ahmet Walk · Uygulama Geliştiricisi"
+            textSize = 12f
+            setTextColor(Color.DKGRAY)
+        })
+        developerCard.addView(developerInfo, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        layout.addView(developerCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(10); bottomMargin = dp(10) })
+
+        val attribution = TextView(this).apply {
+            text = "Bu uygulama Ahmet Dalgıç tarafından geliştirilmiştir."
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(Color.GRAY)
+            setPadding(dp(4), dp(4), dp(4), dp(8))
+        }
+        layout.addView(attribution)
         layout.addView(statusText)
 
         layout.addView(
