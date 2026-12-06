@@ -70,7 +70,7 @@ class HomeActivity : Activity() {
             textSize = 14f
             setTextColor(Color.WHITE)
             background = rounded(teal, 16)
-            setOnClickListener { startActivity(Intent(this@HomeActivity, VoiceDiabetesEntryActivity::class.java)) }
+            setOnClickListener { startActivity(Intent(this@HomeActivity, ScheduledDiabetesActivity::class.java)) }
         }
         hero.addView(assistantButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58)).apply { topMargin = dp(18) })
         root.addView(hero)
