@@ -294,7 +294,7 @@ class DiabetesTrackerActivity : Activity() {
     private fun edit(hintText: String) = EditText(this).apply {
         hint = hintText
         textSize = 14f
-        singleLine = true
+        isSingleLine = true
         setPadding(dp(10), dp(8), dp(10), dp(8))
     }
     private fun spinner(values: List<String>) = Spinner(this).apply {
