@@ -12,6 +12,11 @@ import android.content.pm.PackageManager
 import android.widget.*
 import android.graphics.Color
 import android.view.Gravity
+import android.view.ViewGroup
+import org.maplibre.android.MapLibre
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.geometry.LatLng
 
 class MainActivity : Activity() {
 
@@ -19,9 +24,9 @@ class MainActivity : Activity() {
     private lateinit var timeText: TextView
     private lateinit var speedText: TextView
     private lateinit var statusText: TextView
+    private lateinit var mapView: MapView
 
     private val handler = Handler(Looper.getMainLooper())
-
     private var isWalking = false
     private var startTime = 0L
 
@@ -37,8 +42,7 @@ class MainActivity : Activity() {
             val seconds = elapsed % 60
 
             timeText.text = String.format(
-                "%02d:%02d:%02d",
-                hours, minutes, seconds
+                "%02d:%02d:%02d", hours, minutes, seconds
             )
 
             val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
@@ -55,16 +59,29 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        MapLibre.getInstance(this)
+
+        mapView = MapView(this)
+        mapView.onCreate(savedInstanceState)
+
+        mapView.getMapAsync { map ->
+            map.setStyle("https://tiles.openfreemap.org/styles/liberty")
+            map.cameraPosition = CameraPosition.Builder()
+                .target(LatLng(41.0082, 28.9784))
+                .zoom(11.0)
+                .build()
+        }
+
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(25, 30, 25, 30)
+            setPadding(20, 15, 20, 15)
             setBackgroundColor(Color.rgb(245, 248, 245))
         }
 
         val title = TextView(this).apply {
             text = "🚶 AHMET WALK"
-            textSize = 30f
+            textSize = 27f
             setTextColor(Color.rgb(25, 110, 65))
             gravity = Gravity.CENTER
         }
@@ -82,9 +99,7 @@ class MainActivity : Activity() {
         val startButton = Button(this).apply {
             text = "YÜRÜYÜŞÜ BAŞLAT"
             setOnClickListener {
-                if (!isWalking) {
-                    checkPermissionAndStart()
-                }
+                if (!isWalking) checkPermissionAndStart()
             }
         }
 
@@ -109,6 +124,15 @@ class MainActivity : Activity() {
 
         layout.addView(title)
         layout.addView(statusText)
+
+        layout.addView(
+            mapView,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(280)
+            )
+        )
+
         layout.addView(makeLabel("MESAFE"))
         layout.addView(distanceText)
         layout.addView(makeLabel("SÜRE"))
@@ -118,7 +142,13 @@ class MainActivity : Activity() {
         layout.addView(startButton)
         layout.addView(stopButton)
 
-        setContentView(layout)
+        val scrollView = ScrollView(this)
+        scrollView.addView(layout)
+        setContentView(scrollView)
+    }
+
+    private fun dp(value: Int): Int {
+        return (value * resources.displayMetrics.density).toInt()
     }
 
     private fun makeLabel(value: String): TextView {
@@ -197,8 +227,39 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        mapView.onStart()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        mapView.onResume()
+    }
+
+    override fun onPause() {
+        mapView.onPause()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        mapView.onStop()
+        super.onStop()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        mapView.onSaveInstanceState(outState)
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        mapView.onLowMemory()
+    }
+
     override fun onDestroy() {
         handler.removeCallbacks(updater)
+        mapView.onDestroy()
         super.onDestroy()
     }
 }
