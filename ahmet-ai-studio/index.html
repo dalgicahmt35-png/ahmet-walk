@@ -2,92 +2,92 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#10131c">
-  <meta name="description" content="Ahmet AI Studio - fotoğraflarını hareketli videolara dönüştürmek için yaratıcı stüdyo.">
-  <title>Ahmet AI Studio</title>
+  <meta name="description" content="Ahmet AI Studio - fotoğraflara ve 3D nesnelere hareket kazandır.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
+  <title>Ahmet AI Studio</title>
 </head>
 <body>
   <div class="app-shell">
-    <aside class="sidebar">
+    <header class="topbar">
       <a class="brand" href="#" aria-label="Ahmet AI Studio ana sayfa">
         <span class="brand-mark">A<span>✦</span></span>
         <span><strong>AHMET AI</strong><small>STUDIO</small></span>
       </a>
-      <div class="side-label">ÇALIŞMA ALANI</div>
-      <a class="nav-item active" href="#"><span>✧</span> Video oluştur</a>
-      <a class="nav-item" href="#projects"><span>▤</span> Projelerim</a>
-      <div class="sidebar-note">
-        <span class="spark">✦</span>
-        <strong>Hayal et. Hareketlendir.</strong>
-        <p>Bir fotoğrafla yeni bir hikâye başlat.</p>
-      </div>
-      <div class="side-footer">ÖN SÜRÜM · 0.1.0</div>
-    </aside>
+      <div class="connection"><span class="status-dot"></span><span>Mobil stüdyo</span></div>
+    </header>
 
     <main class="main-content">
-      <header class="topbar">
-        <div class="mobile-brand">AHMET AI <span>STUDIO</span></div>
-        <div class="topbar-right"><span class="status-dot"></span> Yaratıcı çalışma alanı</div>
-      </header>
-
       <section class="intro">
-        <div class="eyebrow"><span></span> YAPAY ZEKÂ VİDEO STÜDYOSU</div>
-        <h1>Fotoğrafına <em>hayat ver.</em></h1>
-        <p>Fotoğrafını yükle, istediğin hareketi anlat. Hayalindeki sahneyi birlikte oluşturalım.</p>
+        <div class="eyebrow"><span></span> FOTOĞRAFTAN HAREKETE</div>
+        <h1>Hayal et.<br><em>Hareketlendir.</em></h1>
+        <p>İnsan, makine veya nesne fotoğrafını seç. Nasıl hareket etmesini istediğini anlat.</p>
       </section>
 
-      <section class="workspace">
-        <div class="editor-column">
-          <div class="section-heading"><span class="step">01</span><div><h2>Fotoğrafını ekle</h2><p>Hareketlendirmek istediğin görseli seç.</p></div></div>
-          <label class="upload-area" id="uploadArea" for="photoInput">
-            <input id="photoInput" type="file" accept="image/png,image/jpeg,image/webp">
-            <div class="upload-content" id="uploadContent">
-              <div class="upload-icon">↑</div>
-              <strong>Fotoğrafını buraya bırak</strong>
-              <span>veya cihazından seç</span>
-              <small>PNG, JPG veya WEBP · En fazla 15 MB</small>
-            </div>
-            <img id="photoPreview" alt="Yüklenen fotoğraf önizlemesi" hidden>
-            <button class="remove-image" id="removeImage" type="button" hidden aria-label="Fotoğrafı kaldır">×</button>
-          </label>
-
-          <div class="section-heading prompt-heading"><span class="step">02</span><div><h2>Nasıl hareket etsin?</h2><p>İstediğin sahneyi mümkün olduğunca açık tarif et.</p></div></div>
-          <label class="field-label" for="prompt">HAREKET AÇIKLAMASI</label>
-          <textarea id="prompt" maxlength="700" placeholder="Örnek: Kamera yavaşça yaklaşırken kişi gülümsesin ve rüzgâr saçlarını hafifçe hareket ettirsin..."></textarea>
-          <div class="field-foot"><span>Doğal hareketler ve kamera açıları tarif edebilirsin.</span><span id="charCount">0 / 700</span></div>
-
-          <div class="section-heading settings-heading"><span class="step">03</span><div><h2>Video ayarları</h2><p>İlk taslak için tercihlerini belirle.</p></div></div>
-          <div class="settings-grid">
-            <div><label class="field-label" for="duration">SÜRE</label><select id="duration"><option value="5">5 saniye · Ön izleme</option><option value="10" selected>10 saniye</option><option value="30">30 saniye</option><option value="60">60 saniye · Hedef</option></select></div>
-            <div><label class="field-label" for="ratio">GÖRÜNTÜ ORANI</label><select id="ratio"><option value="9:16">Dikey · 9:16</option><option value="16:9" selected>Yatay · 16:9</option><option value="1:1">Kare · 1:1</option></select></div>
+      <section class="editor">
+        <div class="section-heading"><span class="step">1</span><div><h2>Kaynak görsel</h2><p>Telefonundan bir fotoğraf seç.</p></div></div>
+        <label class="upload-area" id="uploadArea" for="photoInput">
+          <input id="photoInput" type="file" accept="image/png,image/jpeg,image/webp">
+          <div class="upload-content" id="uploadContent">
+            <div class="upload-icon">＋</div>
+            <strong>Fotoğraf seç</strong>
+            <span>Galeriden yükle veya buraya bırak</span>
+            <small>JPG · PNG · WEBP · En fazla 15 MB</small>
           </div>
-          <button class="generate-button" id="generateButton"><span>✦</span> Video üretim taslağını hazırla <b>→</b></button>
-          <p class="prototype-note">Bu ön sürüm arayüz prototipidir. Gerçek yapay zekâ video üretimi henüz bağlı değildir.</p>
+          <img id="photoPreview" alt="Yüklenen fotoğraf önizlemesi" hidden>
+          <button class="remove-image" id="removeImage" type="button" hidden aria-label="Fotoğrafı kaldır">×</button>
+        </label>
+
+        <div class="section-heading section-gap"><span class="step">2</span><div><h2>Ne hareketlendirelim?</h2><p>Üretim türünü seç.</p></div></div>
+        <div class="mode-grid" role="group" aria-label="Üretim türü">
+          <button class="mode-card selected" type="button" data-mode="human" aria-pressed="true"><span class="mode-icon">♙</span><strong>İnsan</strong><small>Yüz ve kimlik tutarlılığı</small></button>
+          <button class="mode-card" type="button" data-mode="object" aria-pressed="false"><span class="mode-icon">⚙</span><strong>Makine / Nesne</strong><small>Şekil ve geometri tutarlılığı</small></button>
         </div>
 
-        <aside class="preview-column">
-          <div class="preview-header"><div><span class="live-indicator"></span> SAHNE ÖNİZLEMESİ</div><span class="preview-tag">CANVAS</span></div>
-          <div class="preview-stage" id="previewStage">
-            <div class="stage-placeholder" id="stagePlaceholder">
-              <div class="placeholder-art"><span>✧</span><i></i><b></b></div>
-              <strong>Yaratıcılığın burada başlıyor</strong>
-              <p>Bir fotoğraf yüklediğinde önizlemen burada görünecek.</p>
-            </div>
-            <img id="stageImage" alt="Sahne önizlemesi" hidden>
-          </div>
-          <div class="preview-meta"><span>PROJE DURUMU</span><strong id="projectStatus">Fotoğraf bekleniyor</strong></div>
-          <div class="preview-meta"><span>ÇIKTI SÜRESİ</span><strong id="durationMeta">10 saniye</strong></div>
-          <div class="preview-meta"><span>FORMAT</span><strong id="ratioMeta">16:9 · Yatay</strong></div>
-          <div class="tip-card"><span>✦</span><div><strong>İpucu</strong><p>Net, iyi aydınlatılmış ve tek bir ana konu içeren fotoğraflar genellikle daha iyi sonuç verir.</p></div></div>
-        </aside>
+        <div class="section-heading section-gap"><span class="step">3</span><div><h2>Hareketi tarif et</h2><p>Ne olacağını açıkça yaz.</p></div></div>
+        <label class="field-label" for="prompt">HAREKET AÇIKLAMASI</label>
+        <textarea id="prompt" maxlength="1000" placeholder="Örnek: Kişi kameraya doğru iki adım yürüsün. Yüzü, saçları ve kıyafetleri fotoğraftakiyle aynı kalsın..."></textarea>
+        <div class="field-foot"><span id="promptHint">Yüz, saç ve kıyafetlerin korunmasını belirt.</span><span id="charCount">0 / 1000</span></div>
+        <div class="quick-prompts" id="quickPrompts">
+          <button type="button" data-prompt="Kişi doğal bir şekilde kameraya doğru yürüsün. Yüzü, saçları ve kıyafetleri değişmesin.">Yürüme</button>
+          <button type="button" data-prompt="Kişi hafifçe gülümsesin ve başını doğal biçimde çevirsin. Yüz kimliği aynı kalsın.">Gülümseme</button>
+          <button type="button" data-prompt="Kamera yavaşça yaklaşsın. Kişinin yüzü ve vücut oranları bozulmasın.">Kamera yaklaşsın</button>
+        </div>
+
+        <div class="section-heading section-gap"><span class="step">4</span><div><h2>Video ayarları</h2><p>Önce kısa bir kalite denemesi önerilir.</p></div></div>
+        <div class="settings-grid">
+          <div><label class="field-label" for="duration">SÜRE</label><select id="duration"><option value="5" selected>5 saniye · Test</option><option value="10">10 saniye</option><option value="30">30 saniye</option><option value="60">60 saniye · Hedef</option></select></div>
+          <div><label class="field-label" for="ratio">FORMAT</label><select id="ratio"><option value="9:16" selected>Dikey · 9:16</option><option value="16:9">Yatay · 16:9</option><option value="1:1">Kare · 1:1</option></select></div>
+        </div>
+        <div class="quality-note"><span>✦</span><div><strong>Kalite öncelikli üretim</strong><p>Önce kısa bir deneme ile yüz veya geometri tutarlılığını kontrol edeceğiz.</p></div></div>
+        <button class="generate-button" id="generateButton"><span>✦</span> Üretim taslağını hazırla <b>→</b></button>
+        <p class="prototype-note" id="engineNotice">Bilgi: Bu sürüm mobil arayüz prototipidir. Gerçek video motoru henüz etkin değil.</p>
       </section>
-      <section class="projects" id="projects"><div><h2>Projelerim</h2><p>Hazırladığın çalışmalar burada listelenecek.</p></div><span class="empty-pill">Henüz proje yok</span></section>
-      <footer>AHMET AI STUDIO <span>Bir fikirden daha fazlası.</span></footer>
+
+      <section class="preview-section">
+        <div class="section-heading"><span class="step">5</span><div><h2>Önizleme ve durum</h2><p>Seçtiğin görsel ve proje bilgileri.</p></div></div>
+        <div class="preview-stage" id="previewStage">
+          <div class="stage-placeholder" id="stagePlaceholder"><span>✧</span><strong>Henüz fotoğraf seçilmedi</strong><p>Yüklediğin görsel burada görünecek.</p></div>
+          <img id="stageImage" alt="Sahne önizlemesi" hidden>
+        </div>
+        <div class="preview-meta"><span>PROJE DURUMU</span><strong id="projectStatus">Fotoğraf bekleniyor</strong></div>
+        <div class="preview-meta"><span>ÜRETİM TÜRÜ</span><strong id="modeMeta">İnsan</strong></div>
+        <div class="preview-meta"><span>ÇIKTI</span><strong id="outputMeta">5 saniye · 9:16</strong></div>
+      </section>
+
+      <section class="privacy-note"><span>🔒</span><p><strong>Gizlilik</strong><br>Özel fotoğraflarını yalnızca güvendiğin ve kontrol ettiğin üretim altyapısına gönder. Henüz yükleme sunucusu bağlı değil.</p></section>
+      <footer>AHMET AI STUDIO <span>Mobil sürüm · 0.3.0</span></footer>
     </main>
+    <nav class="bottom-nav" aria-label="Alt gezinme"><a class="active" href="#"><span>✧</span>Oluştur</a><a href="#previewStage"><span>▣</span>Önizleme</a></nav>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="app.js"></script>
+  <script>if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}</script>
 </body>
 </html>
