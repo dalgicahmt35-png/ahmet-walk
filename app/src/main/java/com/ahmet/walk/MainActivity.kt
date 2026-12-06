@@ -68,6 +68,7 @@ class MainActivity : Activity() {
     private val assistantCheckpoints = listOf(60, 105, 135, 165, 180)
     private val assistantQuestionQueue = mutableListOf<String>()
     private var lastAssistantCheckpoint = -1
+    private var assistantCurrentQuestion = ""
     private var pendingCallFallback = false
     private var pendingSecondWhatsAppMessage: String? = null
 
@@ -640,6 +641,7 @@ class MainActivity : Activity() {
             return
         }
         val question = assistantQuestionQueue.removeAt(0)
+        assistantCurrentQuestion = question
         statusText.text = "Asistan soruyor: $question"
         if (speechReady) textToSpeech?.speak(question, TextToSpeech.QUEUE_FLUSH, null, "health-question")
         val waitMs = (question.length * 65L + 1300L).coerceAtLeast(3500L)
@@ -667,11 +669,13 @@ class MainActivity : Activity() {
         val normalized = answer.lowercase(Locale("tr", "TR"))
         statusText.text = if (answer.isBlank()) "Yanıt algılanamadı; tekrar dinlenecek." else "Hüseyin'in yanıtı alındı."
         val emergencyWords = listOf(
-            "kötü hissediyorum", "kendimi kötü", "iyi hissetmiyorum", "başım dönüyor",
-            "baş dönmesi", "bayıl", "fenalaştım", "çok halsiz", "titriyorum",
-            "soğuk ter", "yardım edin", "yardım et", "gözüm kararıyor"
+            "kötü hissediyorum", "kendimi kötü", "iyi hissetmiyorum", "iyi değilim", "çok kötüyüm",
+            "başım dönüyor", "baş dönmesi", "bayıl", "fenalaştım", "çok halsiz", "titriyorum",
+            "soğuk ter", "yardım edin", "yardım et", "gözüm kararıyor", "şekerim düştü", "hipoglisemi"
         )
-        if (emergencyWords.any { normalized.contains(it) }) {
+        val positiveSymptomAnswer = assistantCurrentQuestion.contains("baş dönmesi") &&
+            normalized in listOf("evet", "evet var", "var", "biraz", "çok", "hepsi var")
+        if (emergencyWords.any { normalized.contains(it) } || positiveSymptomAnswer) {
             stopVoiceAssistant()
             speak("Hüseyin, yürüyüşü hemen durdur ve güvenli bir yere otur. Bilincin açık ve rahatça yutabiliyorsan şekerli bir şey tüket ve su iç. Belirtiler ağırsa veya geçmiyorsa 112'yi ara. Acil iletişim ekranı açılıyor.")
             assistantHandler.postDelayed({
