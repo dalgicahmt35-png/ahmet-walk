@@ -145,7 +145,7 @@ class DiabetesTrackerActivity : Activity() {
         chart.addView(label(stats("Açlık",fasting)+"\n"+stats("Tokluk",post)+"\nKayıtlı insülin toplamı: "+String.format(Locale("tr","TR"),"%.1f",insulin)+" ünite",12,false,Color.DKGRAY))
     }
     private fun card()=LinearLayout(this).apply{orientation=1;setPadding(dp(13),dp(12),dp(13),dp(12));background=android.graphics.drawable.GradientDrawable().apply{setColor(Color.WHITE);cornerRadius=dp(14).toFloat();setStroke(dp(1),Color.rgb(225,234,228))};layoutParams=LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)}}
-    private fun label(s:String,size:Float,bold:Boolean,color:Int)=TextView(this).apply{text=s;textSize=size;setTextColor(color);if(bold)typeface=Typeface.DEFAULT_BOLD;setPadding(0,dp(4),0,dp(4))}
+    private fun label(s:String,size:Int,bold:Boolean,color:Int)=TextView(this).apply{text=s;textSize=size.toFloat();setTextColor(color);if(bold)typeface=Typeface.DEFAULT_BOLD;setPadding(0,dp(4),0,dp(4))}
     private fun numberInput(h:String)=EditText(this).apply{hint=h;textSize=14f;isSingleLine=true;inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL;setPadding(dp(10),dp(7),dp(10),dp(7));background=android.graphics.drawable.GradientDrawable().apply{setColor(Color.WHITE);cornerRadius=dp(8).toFloat();setStroke(dp(1),Color.rgb(210,220,214))}}
     private fun addField(parent:LinearLayout,name:String,input:EditText){parent.addView(label(name,12,false,Color.DKGRAY));parent.addView(input,LinearLayout.LayoutParams(-1,dp(45)))}
     private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
