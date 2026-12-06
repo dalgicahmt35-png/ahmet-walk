@@ -142,7 +142,7 @@ class VoiceDiabetesEntryActivity : Activity() {
         val mealPattern = "(sabah|oglen|aksam|gece)"
         val statePattern = "(ac|tok)"
         val numberPattern = "(\\d+(?:[.,]\\d+)?)"
-        val glucoseRegex = Regex("$mealPattern\\s+$statePattern(?:\\s+(?:kan )?seker(?:im)?(?:im)?|\\s+kan sekeri)?\\s*(?:degerim|degeri|cikti|olctum|olcum)?\\s*(?:de)?\\s*$numberPattern")
+        val glucoseRegex = Regex("$mealPattern\\s+$statePattern(?:\\s+(?:karnina )?(?:kan )?seker(?:im)?|\\s+kan sekeri)?\\s*(?:degerim|degeri|cikti|olctum|olcum)?\\s*(?:de)?\\s*$numberPattern")
         glucoseRegex.findAll(text).forEach { m ->
             val meal = normalizeMeal(m.groupValues[1])
             val state = m.groupValues[2]
