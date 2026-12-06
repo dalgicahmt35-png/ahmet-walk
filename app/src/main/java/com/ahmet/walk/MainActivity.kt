@@ -61,14 +61,10 @@ class MainActivity : Activity() {
     private var voiceAssistantActive = false
     private var assistantQuestionIndex = 0
     private val assistantHandler = Handler(Looper.getMainLooper())
-    private val assistantPhone = "+905425838582"
-    private val assistantQuestions = listOf(
-        "Hüseyin, şeker durumun nasıl? Kendini nasıl hissediyorsun?",
-        "Sabah insülin iğneni yaptığında kaç ünite yaptın?",
-        "Sabah kan şekerin kaç çıkmıştı?",
-        "Yanında hurma veya şekerli bir yiyecek var mı?",
-        "Baş dönmesi, terleme, titreme veya halsizlik hissediyor musun?"
-    )
+    private val assistantPhones = listOf("+905425838582", "+905376414185")
+    private val assistantCheckpoints = listOf(60, 105, 135, 165, 180)
+    private val assistantQuestionQueue = mutableListOf<String>()
+    private var lastAssistantCheckpoint = -1
 
     private val updater = object : Runnable {
         override fun run() {
@@ -78,6 +74,7 @@ class MainActivity : Activity() {
 
             val elapsed =
                 (SystemClock.elapsedRealtime() - startTime) / 1000
+            checkAssistantSchedule(elapsed / 60)
 
             val hours = elapsed / 3600
             val minutes = (elapsed % 3600) / 60
@@ -352,7 +349,8 @@ class MainActivity : Activity() {
         }
 
         val dateFormat = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("tr", "TR"))
-        for (i in history.length() - 1 downTo 0) {
+        val firstVisibleHistory = (history.length() - 4).coerceAtLeast(0)
+        for (i in history.length() - 1 downTo firstVisibleHistory) {
             val session = history.optJSONObject(i) ?: continue
             val date = dateFormat.format(Date(session.optLong("date")))
             val distance = session.optDouble("distance_km", 0.0)
@@ -533,7 +531,7 @@ class MainActivity : Activity() {
                 override fun onEndOfSpeech() {}
                 override fun onError(error: Int) {
                     if (voiceAssistantActive && isWalking) {
-                        assistantHandler.postDelayed({ startListeningForAnswer() }, 1200)
+                        assistantHandler.postDelayed({ startListeningForAnswer() }, 1500)
                     }
                 }
                 override fun onResults(results: Bundle?) {
@@ -544,22 +542,57 @@ class MainActivity : Activity() {
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
             voiceAssistantActive = true
-            assistantQuestionIndex = 0
-            assistantHandler.postDelayed({ askAssistantQuestion() }, 2500)
+            lastAssistantCheckpoint = 0
+            assistantQuestionQueue.clear()
+            assistantHandler.postDelayed({ beginHealthCheck(0) }, 1800)
         } catch (e: Exception) {
             statusText.text = "Sesli asistan başlatılamadı: ${e.message}"
         }
     }
 
-    private fun askAssistantQuestion() {
+    private fun checkAssistantSchedule(elapsedMinutes: Long) {
         if (!voiceAssistantActive || !isWalking) return
-        val question = assistantQuestions[assistantQuestionIndex]
-        assistantQuestionIndex = (assistantQuestionIndex + 1) % assistantQuestions.size
-        statusText.text = "Asistan soruyor: $question"
-        if (speechReady) {
-            textToSpeech?.speak(question, TextToSpeech.QUEUE_FLUSH, null, "health-question")
+        for (minute in assistantCheckpoints) {
+            if (elapsedMinutes >= minute.toLong() && lastAssistantCheckpoint < minute) {
+                lastAssistantCheckpoint = minute
+                if (assistantQuestionQueue.isEmpty()) beginHealthCheck(minute)
+                else assistantHandler.postDelayed({ beginHealthCheck(minute) }, 8000)
+                break
+            }
         }
-        val waitMs = (question.length * 65L + 1200L).coerceAtLeast(3500L)
+    }
+
+    private fun beginHealthCheck(minute: Int) {
+        if (!voiceAssistantActive || !isWalking) return
+        if (minute == 60) {
+            assistantQuestionQueue.add("Hüseyin, şu anda kendini nasıl hissediyorsun? Baş dönmesi, titreme, terleme veya halsizlik var mı?")
+        } else if (minute == 0) {
+            assistantQuestionQueue.addAll(listOf(
+                "Hüseyin, yürüyüşe başlarken kendini nasıl hissediyorsun?",
+                "Bu sabah kaç ünite insülin yaptın?",
+                "Bu sabah kan şekerin kaç çıktı?",
+                "Yanında hurma, meyve suyu veya şekerli bir yiyecek var mı?"
+            ))
+        } else {
+            assistantQuestionQueue.addAll(listOf(
+                "Hüseyin, şu anda kendini nasıl hissediyorsun? Baş dönmesi, titreme, terleme veya halsizlik var mı?",
+                "Şeker ölçümün kaç? Kan şekerini ölçebildiysen sonucu söyler misin?",
+                "Yanında hızlıca tüketebileceğin şekerli bir yiyecek veya meyve suyu var mı?"
+            ))
+        }
+        askNextAssistantQuestion()
+    }
+
+    private fun askNextAssistantQuestion() {
+        if (!voiceAssistantActive || !isWalking) return
+        if (assistantQuestionQueue.isEmpty()) {
+            statusText.text = "Sağlık kontrolü tamamlandı."
+            return
+        }
+        val question = assistantQuestionQueue.removeAt(0)
+        statusText.text = "Asistan soruyor: $question"
+        if (speechReady) textToSpeech?.speak(question, TextToSpeech.QUEUE_FLUSH, null, "health-question")
+        val waitMs = (question.length * 65L + 1300L).coerceAtLeast(3500L)
         assistantHandler.postDelayed({ startListeningForAnswer() }, waitMs)
     }
 
@@ -583,21 +616,25 @@ class MainActivity : Activity() {
         if (!voiceAssistantActive || !isWalking) return
         val normalized = answer.lowercase(Locale("tr", "TR"))
         statusText.text = if (answer.isBlank()) "Yanıt algılanamadı; tekrar dinlenecek." else "Hüseyin'in yanıtı alındı."
-        val emergencyWords = listOf("kötü hissediyorum", "kendimi kötü", "başım dönüyor", "baş dönmesi",
-            "bayıl", "fenalaştım", "çok halsiz", "titriyorum", "soğuk ter", "yardım edin", "yardım et")
+        val emergencyWords = listOf(
+            "kötü hissediyorum", "kendimi kötü", "iyi hissetmiyorum", "başım dönüyor",
+            "baş dönmesi", "bayıl", "fenalaştım", "çok halsiz", "titriyorum",
+            "soğuk ter", "yardım edin", "yardım et", "gözüm kararıyor"
+        )
         if (emergencyWords.any { normalized.contains(it) }) {
             stopVoiceAssistant()
-            speak("Hüseyin, kendini kötü hissediyorsan yürüyüşü durdur. Acil iletişim ekranı açılıyor.")
-            assistantHandler.postDelayed({ showEmergencyDialog("Hüseyin kendisini kötü hissettiğini söyledi.") }, 1800)
+            speak("Hüseyin, yürüyüşü hemen durdur ve güvenli bir yere otur. Bilincin açık ve rahatça yutabiliyorsan şekerli bir şey tüket ve su iç. Belirtiler ağırsa veya geçmiyorsa 112'yi ara. Acil iletişim ekranı açılıyor.")
+            assistantHandler.postDelayed({
+                showEmergencyDialog("Hüseyin kendisini iyi hissetmediğini söyledi.")
+            }, 3500)
             return
         }
-        assistantHandler.postDelayed({
-            if (voiceAssistantActive && isWalking) askAssistantQuestion()
-        }, 1800)
+        assistantHandler.postDelayed({ askNextAssistantQuestion() }, 1200)
     }
 
     private fun stopVoiceAssistant() {
         voiceAssistantActive = false
+        assistantQuestionQueue.clear()
         assistantHandler.removeCallbacksAndMessages(null)
         try {
             speechRecognizer?.cancel()
@@ -607,39 +644,76 @@ class MainActivity : Activity() {
     }
 
     private fun showEmergencyDialog(reason: String) {
-        val locationText = try {
+        val message = buildString {
+            append("Hüseyin kendisini iyi hissetmiyor. Lütfen hemen kendisiyle iletişime geçin. ")
+            append(reason)
+            append("\\nKonum bağlantısı: ")
+            append(getCurrentLocationUrl().ifBlank { "GPS konumu henüz alınamadı." })
+        }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(10), dp(18), dp(8))
+        }
+        panel.addView(TextView(this).apply {
+            text = "$reason\\n\\nÖnce ilk kişiyi ara; ulaşamazsan ikinci kişiyi ara. WhatsApp mesajını iki kişiye ayrı ayrı göndermelisin."
+            textSize = 15f
+            setTextColor(Color.DKGRAY)
+            setPadding(0, 0, 0, dp(12))
+        })
+        assistantPhones.forEachIndexed { index, phone ->
+            val contactTitle = if (index == 0) "1. ACİL KİŞİ" else "2. ACİL KİŞİ"
+            panel.addView(TextView(this).apply {
+                text = "$contactTitle  $phone"
+                textSize = 14f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(Color.rgb(35, 75, 55))
+                setPadding(0, dp(8), 0, dp(4))
+            })
+            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val callButton = Button(this).apply {
+                text = "📞 Ara"
+                setOnClickListener { openDialer(phone) }
+            }
+            val whatsappButton = Button(this).apply {
+                text = "🟢 WhatsApp"
+                setOnClickListener { openWhatsApp(phone, message) }
+            }
+            actions.addView(callButton, LinearLayout.LayoutParams(0, dp(52), 1f).apply { rightMargin = dp(6) })
+            actions.addView(whatsappButton, LinearLayout.LayoutParams(0, dp(52), 1f).apply { leftMargin = dp(6) })
+            panel.addView(actions)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("🚨 ACİL DURUM")
+            .setView(panel)
+            .setNegativeButton("Kapat", null)
+            .show()
+    }
+
+    private fun getCurrentLocationUrl(): String {
+        return try {
             val points = JSONArray(getSharedPreferences("AhmetWalk", MODE_PRIVATE).getString("route_points", "[]"))
             if (points.length() > 0) {
                 val last = points.getJSONObject(points.length() - 1)
                 "https://maps.google.com/?q=${last.getDouble("lat")},${last.getDouble("lon")}"
             } else ""
         } catch (_: Exception) { "" }
-        val message = buildString {
-            append("Hüseyin kendisini iyi hissetmiyor. Lütfen hemen kendisiyle iletişime geçin. ")
-            append(reason)
-            if (locationText.isNotBlank()) append("\\nGüncel konum: $locationText")
-            else append("\\nGüncel GPS konumu henüz alınamadı.")
+    }
+
+    private fun openDialer(phone: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Telefon uygulaması açılamadı.", Toast.LENGTH_LONG).show()
         }
-        AlertDialog.Builder(this)
-            .setTitle("ACİL DURUM")
-            .setMessage("$reason\\n\\nOğluna konumunu WhatsApp'tan gönderebilir veya telefonla arayabilirsin.")
-            .setPositiveButton("WhatsApp'ta konum gönder") { _, _ ->
-                val url = "https://wa.me/905425838582?text=${Uri.encode(message)}"
-                try {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                } catch (_: Exception) {
-                    Toast.makeText(this, "WhatsApp açılamadı.", Toast.LENGTH_LONG).show()
-                }
-            }
-            .setNegativeButton("OĞLUNU ARA") { _, _ ->
-                try {
-                    startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$assistantPhone")))
-                } catch (_: Exception) {
-                    Toast.makeText(this, "Telefon uygulaması açılamadı.", Toast.LENGTH_LONG).show()
-                }
-            }
-            .setNeutralButton("İptal", null)
-            .show()
+    }
+
+    private fun openWhatsApp(phone: String, message: String) {
+        try {
+            val url = "https://wa.me/${phone.replace("+", "")}?text=${Uri.encode(message)}"
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: Exception) {
+            Toast.makeText(this, "WhatsApp açılamadı.", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun dp(value: Int): Int {
