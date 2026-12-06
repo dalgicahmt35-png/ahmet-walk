@@ -160,7 +160,7 @@ class VoiceDiabetesEntryActivity : Activity() {
             m.groupValues.getOrNull(3)?.takeIf { it.isNotBlank() }?.replace(',', '.')?.toDoubleOrNull()?.let { if (it in 20.0..800.0) { parsed.getOrPut(meal) { mutableMapOf() }["postmeal"] = it; found++ } }
         }
         // Insulin is captured by meal, e.g. "sabah 12 ünite insülin".
-        val insulinRegex = Regex("$mealPattern\\s+(?:icin )?(?:insulin(?:im)?\\s*)?(\\d+(?:[.,]\\d+)?)\\s*(?:unite|unit|u)\\s*(?:insulin)?")
+        val insulinRegex = Regex("$mealPattern[^.!?]*?(\\d+(?:[.,]\\d+)?)\\s*(?:unite|unit|u|vurdum|yaptim)\\s*(?:insulin)?")
         insulinRegex.findAll(text).forEach { m ->
             val value = m.groupValues[2].replace(',', '.').toDoubleOrNull()
             if (value != null && value in 0.0..300.0) {
