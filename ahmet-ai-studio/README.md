@@ -31,10 +31,10 @@ cd backend
 python -m venv .venv
 source .venv/bin/activate  # Windows: .venv\\Scripts\\activate
 pip install -r requirements.txt
-uvicorn main:app --host 0.0.0.0 --port 8000
+uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
-ComfyUI varsayılan olarak `http://127.0.0.1:8188` adresinde beklenir. Ortam ayarları için [backend/.env.example](backend/.env.example) dosyasını kullan.
+Backend aynı origin üzerinden mobil arayüzü de sunar; API ve PWA tek adreste çalışır. ComfyUI varsayılan olarak `http://127.0.0.1:8188` adresinde beklenir. Ortam ayarları için [backend/.env.example](backend/.env.example) dosyasını kullan.\n\nGalaxy A17'den güvenli HTTPS erişimi için bilgisayar ve telefon aynı özel Tailscale ağına bağlanmalı; Tailscale Serve üzerinden yalnızca backend'in yerel `127.0.0.1:8000` portu tailnet içinde HTTPS ile sunulmalıdır. ComfyUI'nin `8188` portunu internete veya tailnet dışına açma. Bilgisayar açık ve backend/ComfyUI çalışır durumda olmalıdır.
 
 Backend Docker imajı için `backend/Dockerfile` eklendi. ComfyUI ayrı bir GPU servisi olarak çalışmalıdır.
 
