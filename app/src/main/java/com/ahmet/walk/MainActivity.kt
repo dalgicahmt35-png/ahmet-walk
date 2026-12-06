@@ -627,7 +627,8 @@ class MainActivity : Activity() {
         } else {
             assistantQuestionQueue.addAll(listOf(
                 "Hüseyin, şu anda kendini nasıl hissediyorsun? Baş dönmesi, titreme, terleme veya halsizlik var mı?",
-                "Şeker ölçümün kaç? Kan şekerini ölçebildiysen sonucu söyler misin?",
+                "Kan şekerini ölçebildiysen şu an kaç çıktı?",
+                "Bu sabah kaç ünite insülin yaptın?",
                 "Yanında hızlıca tüketebileceğin şekerli bir yiyecek veya meyve suyu var mı?"
             ))
         }
