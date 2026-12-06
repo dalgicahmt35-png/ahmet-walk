@@ -20,7 +20,7 @@
         <span class="brand-mark">A<span>✦</span></span>
         <span><strong>AHMET AI</strong><small>STUDIO</small></span>
       </a>
-      <div class="connection"><span class="status-dot"></span><span>Mobil stüdyo</span></div>
+      <div class="connection"><span class="status-dot" id="connectionDot"></span><span id="connectionLabel">Motor kontrol ediliyor</span></div>
     </header>
 
     <main class="main-content">
@@ -66,8 +66,8 @@
           <div><label class="field-label" for="ratio">FORMAT</label><select id="ratio"><option value="9:16" selected>Dikey · 9:16</option><option value="16:9">Yatay · 16:9</option><option value="1:1">Kare · 1:1</option></select></div>
         </div>
         <div class="quality-note"><span>✦</span><div><strong>Kalite öncelikli üretim</strong><p>Önce kısa bir deneme ile yüz veya geometri tutarlılığını kontrol edeceğiz.</p></div></div>
-        <button class="generate-button" id="generateButton"><span>✦</span> Üretim taslağını hazırla <b>→</b></button>
-        <p class="prototype-note" id="engineNotice">Bilgi: Bu sürüm mobil arayüz prototipidir. Gerçek video motoru henüz etkin değil.</p>
+        <button class="generate-button" id="generateButton"><span>✦</span> 5 saniyelik videoyu üret <b>→</b></button>
+        <p class="prototype-note" id="engineNotice">Video üretimi için API sunucusu, ComfyUI ve seçilen moda ait model workflow dosyası bağlı olmalıdır.</p>
       </section>
 
       <section class="preview-section">
@@ -75,10 +75,12 @@
         <div class="preview-stage" id="previewStage">
           <div class="stage-placeholder" id="stagePlaceholder"><span>✧</span><strong>Henüz fotoğraf seçilmedi</strong><p>Yüklediğin görsel burada görünecek.</p></div>
           <img id="stageImage" alt="Sahne önizlemesi" hidden>
+          <video id="generatedVideo" controls playsinline hidden></video>
         </div>
         <div class="preview-meta"><span>PROJE DURUMU</span><strong id="projectStatus">Fotoğraf bekleniyor</strong></div>
         <div class="preview-meta"><span>ÜRETİM TÜRÜ</span><strong id="modeMeta">İnsan</strong></div>
         <div class="preview-meta"><span>ÇIKTI</span><strong id="outputMeta">5 saniye · 9:16</strong></div>
+        <a class="download-video" id="downloadVideo" href="#" download="ahmet-ai-video.mp4" hidden>Videoyu telefona kaydet ↓</a>
       </section>
 
       <section class="privacy-note"><span>🔒</span><p><strong>Gizlilik</strong><br>Özel fotoğraflarını yalnızca güvendiğin ve kontrol ettiğin üretim altyapısına gönder. Henüz yükleme sunucusu bağlı değil.</p></section>
