@@ -526,13 +526,6 @@ class MainActivity : Activity() {
         ).apply { topMargin = dp(10) })
 
         val queryCard = makeCard()
-        queryCard.addView(TextView(this).apply {
-            text = "KAYITLI ROTAYI TARİH VE SAAT ARALIĞINA GÖRE GÖSTER"
-            textSize = 13f
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(Color.rgb(22, 105, 65))
-            setPadding(0, 0, 0, dp(8))
-        })
         queryDateButton = TextView(this).apply {
             text = SimpleDateFormat("dd.MM.yyyy", Locale("tr", "TR")).format(Date(queryCalendar.timeInMillis))
             textSize = 16f
@@ -614,12 +607,6 @@ class MainActivity : Activity() {
             isAllCaps = false
             setOnClickListener { showRouteForSelectedRange() }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(9) })
-        queryCard.addView(TextView(this).apply {
-            text = "06.00–22.00 arasında kaydedilen rotalar içinden istediğin başlangıç ve bitiş saatini seç. Örneğin 07.15–09.40. Saatler sabit değildir."
-            textSize = 11f
-            setTextColor(Color.GRAY)
-            setPadding(0, dp(5), 0, 0)
-        })
         layout.addView(queryCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
 
         val historyCard = makeCard()
