@@ -184,7 +184,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             Toast.makeText(this, "Lütfen istenen izinleri kabul edin.", Toast.LENGTH_LONG).show()
             return
         }
-        if (!modelReady || model == null) {
+        if (!modelReady || offlineRecognizer == null) {
             loadOfflineModel()
             setStatus("Türkçe çevrimdışı ses modeli hazırlanıyor. Biraz bekleyin.")
             return
