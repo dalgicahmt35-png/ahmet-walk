@@ -220,14 +220,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun handleName(raw: String) {
-        val spoken = normalize(raw.replace(Regex("(?i)\\b(ara|arar misin|telefon et|beni ara|aramak istiyorum)\\b"), " "))
+        // "Ahmet oğlumu ara", "Hasan oğlumu arar mısın?" gibi doğal ifadelerden
+        // akrabalık ve komut kelimelerini çıkar; rehberdeki kişi adını eşleştir.
+        val ignoredWords = setOf(
+            "ara", "arar", "misin", "musun", "telefon", "et", "beni", "aramak",
+            "istiyorum", "lutfen", "oglum", "oglum", "oglumu", "kizim", "kizimi",
+            "kizimi", "annem", "annemi", "babam", "babami", "esim", "esimi",
+            "teyzem", "teyzemi", "amcam", "amcami", "kardesim", "kardesimi",
+            "abim", "abimi", "ablami", "ablam", "dayim", "dayimi", "halam", "halami"
+        )
+        val words = normalize(raw).split(" ").filter { it.isNotBlank() && it !in ignoredWords }
+        val spoken = words.joinToString(" ")
         if (spoken.isBlank()) { askAgain(); return }
-        val candidates = readContacts().filter {
-            val contact = normalize(it.first)
-            contact.contains(spoken) || spoken.contains(contact)
+
+        val candidates = readContacts().filter { contactEntry ->
+            val contactWords = normalize(contactEntry.first).split(" ").filter { it.isNotBlank() }
+            val nameInSpeech = contactWords.isNotEmpty() &&
+                spoken.split(" ").windowed(contactWords.size, 1, partialWindows = false)
+                    .any { it == contactWords }
+            val speechIsPartOfName = words.isNotEmpty() &&
+                contactWords.windowed(words.size, 1, partialWindows = false).any { it == words }
+            nameInSpeech || speechIsPartOfName
         }
-        val exact = candidates.firstOrNull { normalize(it.first) == spoken }
-        val selected = exact ?: candidates.singleOrNull()
+        val selected = candidates.distinctBy { normalize(it.first) to it.second }.singleOrNull()
         if (selected == null) { askAgain(); return }
 
         callActive = true
