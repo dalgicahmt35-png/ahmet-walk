@@ -77,6 +77,9 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var isWalking = false
     private var startTime = 0L
+    private var manualStartTimeMillis = 0L
+    private lateinit var manualStartButton: Button
+    private lateinit var manualStopButton: Button
     private var textToSpeech: TextToSpeech? = null
     private var speechReady = false
     private var pendingSpeech: String? = null
@@ -393,6 +396,54 @@ class MainActivity : Activity() {
             setPadding(0, dp(5), 0, 0)
         })
         layout.addView(automaticTrackingCard)
+
+        val manualWalkCard = makeCard()
+        manualWalkCard.addView(TextView(this).apply {
+            text = "MANUEL YÜRÜYÜŞ KAYDI"
+            textSize = 14f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.rgb(22, 105, 65))
+        })
+        manualWalkCard.addView(TextView(this).apply {
+            text = "İstediğin zaman başlatıp bitir. Bu kayıt, gün boyu otomatik GPS geçmişinden ayrı saklanır."
+            textSize = 12f
+            setTextColor(Color.DKGRAY)
+            setPadding(0, dp(5), 0, dp(8))
+        })
+        manualStartButton = Button(this).apply {
+            text = "▶  YÜRÜYÜŞÜ BAŞLAT"
+            textSize = 19f
+            isAllCaps = false
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(25, 155, 75))
+                cornerRadius = dp(14).toFloat()
+            }
+            setOnClickListener { beginManualWalk() }
+        }
+        manualStopButton = Button(this).apply {
+            text = "■  YÜRÜYÜŞÜ BİTİR"
+            textSize = 19f
+            isAllCaps = false
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(205, 45, 45))
+                cornerRadius = dp(14).toFloat()
+            }
+            setOnClickListener { stopManualWalk() }
+        }
+        manualWalkCard.addView(manualStartButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(76)
+        ).apply { bottomMargin = dp(8) })
+        manualWalkCard.addView(manualStopButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(76)
+        ))
+        layout.addView(manualWalkCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(10) })
+        updateManualWalkButtons()
 
         val emergencyCard = makeCard()
         emergencyCard.addView(TextView(this).apply {
@@ -1542,6 +1593,105 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun beginManualWalk() {
+        if (isWalking) {
+            statusText.text = "Manuel yürüyüş zaten devam ediyor."
+            return
+        }
+        val fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fine && !coarse) {
+            requestPermissions(arrayOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ), 100)
+            return
+        }
+        startWalking()
+    }
+
+    private fun updateManualWalkButtons() {
+        if (!::manualStartButton.isInitialized || !::manualStopButton.isInitialized) return
+        manualStartButton.isEnabled = !isWalking
+        manualStopButton.isEnabled = isWalking
+        manualStartButton.alpha = if (isWalking) 0.45f else 1f
+        manualStopButton.alpha = if (isWalking) 1f else 0.45f
+    }
+
+    private fun stopManualWalk() {
+        if (!isWalking) {
+            statusText.text = "Şu anda devam eden bir manuel yürüyüş yok."
+            return
+        }
+        val now = System.currentTimeMillis()
+        val durationSeconds = ((now - manualStartTimeMillis) / 1000L).coerceAtLeast(0L)
+        val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
+        val points = try {
+            JSONArray(prefs.getString("manual_route_points", "[]"))
+        } catch (_: Exception) {
+            JSONArray()
+        }
+
+        var distanceMeters = 0f
+        var previous: JSONObject? = null
+        for (i in 0 until points.length()) {
+            val point = points.optJSONObject(i) ?: continue
+            if (previous != null) {
+                val segment = FloatArray(1)
+                Location.distanceBetween(
+                    previous!!.optDouble("lat"), previous!!.optDouble("lon"),
+                    point.optDouble("lat"), point.optDouble("lon"), segment
+                )
+                distanceMeters += segment[0]
+            }
+            previous = point
+        }
+
+        prefs.edit().putBoolean("manual_walk_active", false).apply()
+        isWalking = false
+        handler.removeCallbacks(updater)
+        stopVoiceAssistant()
+
+        if (points.length() >= 2) {
+            val averageSpeed = if (durationSeconds > 0L) {
+                (distanceMeters / 1000f) / (durationSeconds / 3600f)
+            } else 0f
+            val session = JSONObject().apply {
+                put("date", manualStartTimeMillis)
+                put("start_time", manualStartTimeMillis)
+                put("end_time", now)
+                put("distance_km", distanceMeters / 1000.0)
+                put("duration_seconds", durationSeconds)
+                put("average_speed", averageSpeed.toDouble())
+                put("route_points", points.toString())
+                put("automatic", false)
+                put("manual", true)
+            }
+            val history = try { JSONArray(prefs.getString("walk_history", "[]")) } catch (_: Exception) { JSONArray() }
+            history.put(session)
+            val trimmed = JSONArray()
+            val first = (history.length() - 30).coerceAtLeast(0)
+            for (i in first until history.length()) trimmed.put(history.getJSONObject(i))
+            prefs.edit().putString("walk_history", trimmed.toString()).apply()
+
+            drawRoutePoints(points, true)
+            displayedRouteSessionDate = manualStartTimeMillis
+            routeStepsText.text = "Manuel yürüyüş kaydedildi. Sokak adları çözümleniyor..."
+            analyzeStreetRoute(manualStartTimeMillis, points)
+            statusText.text = "Yürüyüş tamamlandı: %.2f km".format(Locale("tr", "TR"), distanceMeters / 1000f)
+        } else {
+            statusText.text = "Yürüyüş bitti; rota oluşturmak için yeterli GPS noktası kaydedilmedi."
+        }
+
+        // Günlük otomatik takip çalışıyorsa servise dokunma; değilse manuel kayıt sonrası kapat.
+        if (!prefs.getBoolean("auto_walk_active", false)) {
+            stopService(Intent(this, LocationTrackingService::class.java))
+            prefs.edit().putBoolean("walk_service_active", false).apply()
+        }
+        updateManualWalkButtons()
+        refreshHistory()
+    }
+
     private fun checkPermissionAndStart() {
         val fine = checkSelfPermission(
             Manifest.permission.ACCESS_FINE_LOCATION
@@ -1564,6 +1714,12 @@ class MainActivity : Activity() {
 
     private fun startWalking() {
         try {
+            manualStartTimeMillis = System.currentTimeMillis()
+            getSharedPreferences("AhmetWalk", MODE_PRIVATE).edit()
+                .putBoolean("manual_walk_active", true)
+                .putLong("manual_walk_started_at", manualStartTimeMillis)
+                .putString("manual_route_points", "[]")
+                .apply()
             val intent = Intent(
                 this,
                 LocationTrackingService::class.java
@@ -1574,6 +1730,7 @@ class MainActivity : Activity() {
             startTime = SystemClock.elapsedRealtime()
             isWalking = true
             lastAnnouncedHundredMeters = 0
+            updateManualWalkButtons()
 
             speak("Yürüyüş başlatıldı. İyi yürüyüşler!")
             startVoiceAssistant()
@@ -1582,6 +1739,9 @@ class MainActivity : Activity() {
             handler.post(updater)
 
         } catch (e: Exception) {
+            getSharedPreferences("AhmetWalk", MODE_PRIVATE).edit().putBoolean("manual_walk_active", false).apply()
+            isWalking = false
+            updateManualWalkButtons()
             statusText.text = "Başlatma hatası: ${e.message}"
         }
     }
