@@ -25,7 +25,8 @@ jobs:
         working-directory: hanife-phone
         run: |
           mkdir -p app/src/main/assets
-          curl -fL --retry 3 https://alphacephei.com/vosk/models/vosk-model-small-tr-0.3.zip -o /tmp/vosk-tr.zip
+          curl -fL --retry 3 https://huggingface.co/localstack/vosk-models/resolve/main/vosk-model-small-tr-0.3.zip -o /tmp/vosk-tr.zip
+          echo "8c8d07cec1bce31add14967c16891c84152cdf76d391e33c08278119b9ea96e5  /tmp/vosk-tr.zip" | sha256sum -c -
           mkdir -p /tmp/vosk-tr
           unzip -q /tmp/vosk-tr.zip -d /tmp/vosk-tr
           mv /tmp/vosk-tr/vosk-model-small-tr-0.3 app/src/main/assets/model-tr
