@@ -95,6 +95,8 @@ async def create_job(
     engine = await comfy.status()
     if not engine["available"]:
         raise HTTPException(status_code=503, detail="Video üretim bilgisayarı şu anda çevrimdışı veya ComfyUI çalışmıyor.")
+    if not engine.get("gpu_available", False):
+        raise HTTPException(status_code=503, detail="ComfyUI bağlı ancak GPU algılanmadı. Wan 2.2 üretimi için GPU destekli bir sunucu gerekiyor; CPU ile üretim başlatılmadı.")
     if not engine.get("workflows", {}).get(mode, False):
         raise HTTPException(
             status_code=503,
