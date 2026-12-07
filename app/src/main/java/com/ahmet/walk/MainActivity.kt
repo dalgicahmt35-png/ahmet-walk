@@ -526,6 +526,13 @@ class MainActivity : Activity() {
         ).apply { topMargin = dp(10) })
 
         val queryCard = makeCard()
+        queryCard.addView(TextView(this).apply {
+            text = "Kayıtlı Güzergâh"
+            textSize = 16f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.rgb(22, 105, 65))
+            setPadding(0, 0, 0, dp(10))
+        })
         queryDateButton = TextView(this).apply {
             text = SimpleDateFormat("dd.MM.yyyy", Locale("tr", "TR")).format(Date(queryCalendar.timeInMillis))
             textSize = 16f
@@ -605,8 +612,14 @@ class MainActivity : Activity() {
         queryCard.addView(Button(this).apply {
             text = "SEÇİLEN GÜZERGÂHI GÖSTER"
             isAllCaps = false
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(24, 122, 72))
+                cornerRadius = dp(10).toFloat()
+            }
             setOnClickListener { showRouteForSelectedRange() }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(9) })
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(12) })
         layout.addView(queryCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
 
         val historyCard = makeCard()
