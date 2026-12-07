@@ -47,9 +47,13 @@ class LocationTrackingService : Service() {
 
         points.put(point)
 
-        prefs.edit()
-            .putString("route_points", points.toString())
-            .apply()
+        val editor = prefs.edit().putString("route_points", points.toString())
+        if (prefs.getBoolean("manual_walk_active", false)) {
+            val manualPoints = try { JSONArray(prefs.getString("manual_route_points", "[]")) } catch (_: Exception) { JSONArray() }
+            manualPoints.put(JSONObject(point.toString()))
+            editor.putString("manual_route_points", manualPoints.toString())
+        }
+        editor.apply()
 
         val update = Intent("com.ahmet.walk.ROUTE_POINT")
         update.setPackage(packageName)
@@ -116,9 +120,17 @@ class LocationTrackingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val restartingAfterProcessDeath = intent == null && prefs.getBoolean("auto_walk_active", false)
-        autoTracking = intent?.getBooleanExtra("auto_tracking", false)
-            ?: prefs.getBoolean("auto_walk_active", false)
+        val serviceAlreadyActive = prefs.getBoolean("walk_service_active", false)
+        autoTracking = (intent?.getBooleanExtra("auto_tracking", false) ?: false) ||
+            autoTracking || prefs.getBoolean("auto_walk_active", false)
         sessionSaved = false
+
+        // A manual walk can begin while the all-day GPS service is already running.
+        // Keep the daily route intact instead of resetting its points.
+        if (serviceAlreadyActive && !restartingAfterProcessDeath) {
+            prefs.edit().putBoolean("walk_service_active", true).apply()
+            return START_STICKY
+        }
 
         if (restartingAfterProcessDeath) {
             totalDistance = prefs.getFloat("distance_m", 0f)
