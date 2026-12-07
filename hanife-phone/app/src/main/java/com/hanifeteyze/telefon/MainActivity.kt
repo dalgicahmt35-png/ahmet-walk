@@ -36,6 +36,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
     private var previousCallState = TelephonyManager.CALL_STATE_IDLE
     private var waitingForName = false
     private var modelReady = false
+    private var modelLoading = false
     private var assistantRunning = false
     private val needed = arrayOf(
         Manifest.permission.RECORD_AUDIO,
@@ -127,13 +128,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
         if (needed.any { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }) {
             requestPermissions(needed, 71)
         } else {
-            loadOfflineModel()
+            // Model is loaded only when the user presses the call button.
+            // This keeps startup lightweight and avoids closing on low-memory phones.
             watchCalls()
         }
     }
 
     private fun loadOfflineModel() {
-        if (modelReady) return
+        if (modelReady || modelLoading) return
+        modelLoading = true
         setStatus("Çevrimdışı Türkçe ses modeli hazırlanıyor…")
         StorageService.unpack(
             this,
@@ -141,10 +144,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
             "model-tr",
             { unpacked ->
                 model = unpacked
+                modelLoading = false
                 modelReady = true
                 setStatus("Hazır. Yeşil düğmeye basabilirsiniz.")
             },
             { error ->
+                modelLoading = false
                 setStatus("Çevrimdışı ses modeli açılamadı: ${error.message}")
                 Toast.makeText(this, "Türkçe ses modeli yüklenemedi.", Toast.LENGTH_LONG).show()
             }
@@ -389,7 +394,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 71) {
             if (needed.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) {
-                loadOfflineModel()
+                // Defer the large offline model load until the user taps ARAMA EKRANI.
                 watchCalls()
                 Toast.makeText(this, "Kurulum tamamlandı. Yeşil düğmeye basabilirsiniz.", Toast.LENGTH_LONG).show()
             } else {
