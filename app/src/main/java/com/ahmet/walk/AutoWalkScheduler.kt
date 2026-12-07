@@ -20,7 +20,7 @@ object AutoWalkScheduler {
     fun schedule(context: Context) {
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         scheduleOne(context, alarm, ACTION_START, START_ID, 6, 0)
-        scheduleOne(context, alarm, ACTION_STOP, STOP_ID, 23, 30)
+        scheduleOne(context, alarm, ACTION_STOP, STOP_ID, 22, 30)
     }
 
     private fun scheduleOne(context: Context, alarm: AlarmManager, action: String, id: Int, hour: Int, minute: Int) {
@@ -57,7 +57,7 @@ class AutoWalkReceiver : BroadcastReceiver() {
                 AutoWalkScheduler.schedule(context)
                 val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
                 val minute = Calendar.getInstance().get(Calendar.MINUTE)
-                if (hour >= 6 && (hour < 23 || (hour == 23 && minute < 30))) startIfAllowed(context)
+                if ((hour > 6 || (hour == 6 && minute >= 0)) && (hour < 22 || (hour == 22 && minute < 30))) startIfAllowed(context)
             }
             AutoWalkScheduler.ACTION_START -> {
                 startIfAllowed(context)
