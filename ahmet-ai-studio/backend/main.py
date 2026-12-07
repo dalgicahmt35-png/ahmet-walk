@@ -145,13 +145,17 @@ async def get_job(job_id: str):
         job["video"] = result["video"]
     elif result["status"] == "failed":
         job["status"] = "failed"
+        job["error"] = result.get("error", "ComfyUI üretimi tamamlayamadı.")
     else:
         job["status"] = result["status"]
     return {
         "job_id": job_id,
         "status": job["status"],
         "video_url": f"/api/jobs/{job_id}/video" if job.get("video") else None,
-        "message": "Video hazır." if job["status"] == "completed" else "Video hazırlanıyor.",
+        "message": (
+            "Video hazır." if job["status"] == "completed"
+            else job.get("error", "İş kuyrukta bekliyor." if job["status"] == "queued" else "Video hazırlanıyor.")
+        ),
     }
 
 
