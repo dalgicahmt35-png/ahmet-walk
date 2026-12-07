@@ -60,17 +60,6 @@
           <button type="button" data-prompt="Kamera yavaşça yaklaşsın. Kişinin yüzü ve vücut oranları bozulmasın.">Kamera yaklaşsın</button>
         </div>
 
-        <section class="director-panel" aria-labelledby="directorTitle">
-          <div class="director-head"><span class="director-spark">✦</span><div><h2 id="directorTitle">Akıllı sahne planlayıcı</h2><p>İnternet veya harici AI servisi olmadan, cihazında çalışır.</p></div></div>
-          <button class="director-button" id="planSceneButton" type="button">Sahne planını oluştur <span>→</span></button>
-          <div class="director-results" id="directorResults" hidden>
-            <div class="director-result"><div class="director-result-title">ANA ÜRETİM KOMUTU <button type="button" data-copy="scenePrompt">Kopyala</button></div><p id="scenePrompt"></p></div>
-            <div class="director-result"><div class="director-result-title">NEGATİF KOMUT <button type="button" data-copy="negativePrompt">Kopyala</button></div><p id="negativePrompt"></p></div>
-            <div class="director-result"><div class="director-result-title">5 SANİYELİK SAHNE AKIŞI</div><ol id="sceneBeats"></ol></div>
-            <p class="director-disclaimer">Bu plan, seçtiğin açıklamaya göre yerel kurallarla hazırlanır; fotoğraftaki nesneleri yapay zekâ gibi tanıdığı veya video ürettiği anlamına gelmez.</p>
-          </div>
-        </section>
-
         <div class="section-heading section-gap"><span class="step">4</span><div><h2>Video ayarları</h2><p>Önce kısa bir kalite denemesi önerilir.</p></div></div>
         <div class="settings-grid">
           <div><label class="field-label" for="duration">SÜRE</label><select id="duration"><option value="5" selected>5 saniye · Test</option><option value="10" disabled>10 saniye · Yakında</option><option value="30" disabled>30 saniye · Yakında</option><option value="60" disabled>60 saniye · Hedef</option></select></div>
@@ -78,14 +67,6 @@
         </div>
         <div class="quality-note"><span>✦</span><div><strong>Kalite öncelikli üretim</strong><p>Önce kısa bir deneme ile yüz veya geometri tutarlılığını kontrol edeceğiz.</p></div></div>
         <button class="generate-button" id="generateButton"><span>✦</span> 5 saniyelik videoyu üret <b>→</b></button>
-        <div class="local-create">
-          <div class="local-create-title"><span>📱</span><div><strong>Telefonunda video oluştur</strong><small>Harici sunucu veya üyelik gerekmez</small></div></div>
-          <label class="field-label" for="motionStyle">KAMERA HAREKETİ</label>
-          <select id="motionStyle"><option value="zoom">Yavaş yakınlaşma</option><option value="pan">Soldan sağa kaydırma</option><option value="cinematic">Sinematik yaklaşma ve kaydırma</option><option value="zoomout">Yavaş uzaklaşma</option></select>
-          <button class="local-generate-button" id="localGenerateButton" type="button">Fotoğrafımdan hareketli video oluştur</button>
-          <p class="local-note">Bu sürüm fotoğrafa kamera hareketi ekler; fotoğraftaki kişi veya nesneyi fiziksel olarak canlandırmaz. Video WebM olarak kaydedilir.</p>
-          <div class="local-progress" id="localProgress" hidden><div class="local-progress-bar" id="localProgressBar"></div><span id="localProgressText">Video hazırlanıyor…</span></div>
-        </div>
         <p class="prototype-note" id="engineNotice">Video üretimi için API sunucusu, ComfyUI ve seçilen moda ait model workflow dosyası bağlı olmalıdır.</p>
       </section>
 
@@ -102,7 +83,7 @@
         <a class="download-video" id="downloadVideo" href="#" download="ahmet-ai-video.mp4" hidden>Videoyu telefona kaydet ↓</a>
       </section>
 
-      <section class="privacy-note"><span>🔒</span><p><strong>Gizlilik</strong><br>Özel fotoğraflarını yalnızca güvendiğin ve kontrol ettiğin üretim altyapısına gönder. Henüz yükleme sunucusu bağlı değil.</p></section>
+      <section class="privacy-note"><span>🔒</span><p><strong>Gizlilik</strong><br>Özel fotoğraflarını yalnızca güvendiğin ve kontrol ettiğin üretim altyapısına gönder. Fotoğraflar yalnızca bağlı üretim motoruna gönderilir.</p></section>
       <footer>AHMET AI STUDIO <span>Mobil sürüm · 0.4.0</span></footer>
     </main>
     <nav class="bottom-nav" aria-label="Alt gezinme"><a class="active" href="#"><span>✧</span>Oluştur</a><a href="#previewStage"><span>▣</span>Önizleme</a></nav>
