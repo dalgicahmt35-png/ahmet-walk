@@ -27,6 +27,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Calendar
 import java.util.Locale
 import org.maplibre.android.MapLibre
 import org.maplibre.android.maps.MapView
@@ -55,6 +56,14 @@ class MainActivity : Activity() {
     private lateinit var mapView: MapView
     private lateinit var historyContainer: LinearLayout
     private lateinit var routeStepsText: TextView
+    private lateinit var queryDateButton: TextView
+    private lateinit var queryStartButton: TextView
+    private lateinit var queryEndButton: TextView
+    private val queryCalendar = Calendar.getInstance()
+    private var queryStartHour = 7
+    private var queryStartMinute = 5
+    private var queryEndHour = 7
+    private var queryEndMinute = 45
     private var displayedRouteSessionDate: Long = -1L
 
     private var mapLibreMap: MapLibreMap? = null
@@ -349,44 +358,20 @@ class MainActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(10) })
 
-        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val startButton = Button(this).apply {
-            text = "▶ BAŞLAT"
-            isAllCaps = false
-            setOnClickListener { if (!isWalking) checkPermissionAndStart() }
-        }
-        val stopButton = Button(this).apply {
-            text = "■ BİTİR"
-            isAllCaps = false
-            setOnClickListener {
-                if (isWalking) {
-                    val elapsed = ((SystemClock.elapsedRealtime() - startTime) / 1000).coerceAtLeast(0)
-                    val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
-                    val distanceKm = prefs.getFloat("distance_m", 0f) / 1000f
-                    val averageSpeed = prefs.getFloat("speed_kmh", 0f)
-                    val sessionDate = saveWalkingSession(distanceKm, elapsed, averageSpeed)
-                    displayedRouteSessionDate = sessionDate
-                    val finalRoutePoints = JSONArray(prefs.getString("route_points", "[]"))
-                    routeStepsText.text = "Geçilen sokak ve caddeler belirleniyor..."
-                    analyzeStreetRoute(sessionDate, finalRoutePoints)
-                    val finalDistanceMeters = prefs.getFloat("distance_m", 0f)
-                    val finalSteps = (finalDistanceMeters / 0.75f).roundToInt()
-                    speak("Yürüyüş sona erdi. Toplam %.2f kilometre yürüdünüz. Yaklaşık %d adım attınız.".format(
-                        Locale("tr", "TR"), distanceKm, finalSteps
-                    ))
-                    isWalking = false
-                    stopVoiceAssistant()
-                    handler.removeCallbacks(updater)
-                    updateRouteLine()
-                    refreshHistory()
-                    stopService(Intent(this@MainActivity, LocationTrackingService::class.java))
-                    statusText.text = "Yürüyüş durduruldu."
-                }
-            }
-        }
-        controls.addView(startButton, LinearLayout.LayoutParams(0, dp(54), 1f).apply { rightMargin = dp(5) })
-        controls.addView(stopButton, LinearLayout.LayoutParams(0, dp(54), 1f).apply { leftMargin = dp(5) })
-        layout.addView(controls)
+        val automaticTrackingCard = makeCard()
+        automaticTrackingCard.addView(TextView(this).apply {
+            text = "OTOMATİK GPS KAYDI"
+            textSize = 13f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.rgb(22, 105, 65))
+        })
+        automaticTrackingCard.addView(TextView(this).apply {
+            text = "Her gün 06.00–22.30 arasında, uygulama açılmadan da GPS konumları arka planda otomatik kaydedilir. Kayıt başlatma veya bitirme düğmesi yoktur."
+            textSize = 12f
+            setTextColor(Color.DKGRAY)
+            setPadding(0, dp(5), 0, 0)
+        })
+        layout.addView(automaticTrackingCard)
 
         val emergencyCard = makeCard()
         emergencyCard.addView(TextView(this).apply {
@@ -458,6 +443,103 @@ class MainActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(10) })
 
+        val queryCard = makeCard()
+        queryCard.addView(TextView(this).apply {
+            text = "SAAT ARALIĞINA GÖRE ROTA SORGULA"
+            textSize = 13f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.rgb(22, 105, 65))
+            setPadding(0, 0, 0, dp(8))
+        })
+        queryDateButton = TextView(this).apply {
+            text = SimpleDateFormat("dd.MM.yyyy", Locale("tr", "TR")).format(Date(queryCalendar.timeInMillis))
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(35, 75, 55))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(246, 249, 247))
+                cornerRadius = dp(10).toFloat()
+                setStroke(dp(1), Color.rgb(220, 230, 223))
+            }
+            setOnClickListener {
+                DatePickerDialog(this@MainActivity, { _, year, month, day ->
+                    queryCalendar.set(year, month, day)
+                    queryDateButton.text = SimpleDateFormat("dd.MM.yyyy", Locale("tr", "TR")).format(Date(queryCalendar.timeInMillis))
+                }, queryCalendar.get(Calendar.YEAR), queryCalendar.get(Calendar.MONTH), queryCalendar.get(Calendar.DAY_OF_MONTH)).show()
+            }
+        }
+        queryCard.addView(TextView(this).apply {
+            text = "Tarih"
+            textSize = 11f
+            setTextColor(Color.GRAY)
+        })
+        queryCard.addView(queryDateButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply { bottomMargin = dp(8) })
+
+        val queryTimes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun updateQueryTimeButtons() {
+            queryStartButton.text = String.format(Locale("tr", "TR"), "%02d:%02d", queryStartHour, queryStartMinute)
+            queryEndButton.text = String.format(Locale("tr", "TR"), "%02d:%02d", queryEndHour, queryEndMinute)
+        }
+        queryStartButton = TextView(this).apply {
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(35, 75, 55))
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(246, 249, 247))
+                cornerRadius = dp(10).toFloat()
+                setStroke(dp(1), Color.rgb(220, 230, 223))
+            }
+            setOnClickListener {
+                TimePickerDialog(this@MainActivity, { _, hour, minute ->
+                    queryStartHour = hour
+                    queryStartMinute = minute
+                    updateQueryTimeButtons()
+                }, queryStartHour, queryStartMinute, true).show()
+            }
+        }
+        queryEndButton = TextView(this).apply {
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(35, 75, 55))
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(246, 249, 247))
+                cornerRadius = dp(10).toFloat()
+                setStroke(dp(1), Color.rgb(220, 230, 223))
+            }
+            setOnClickListener {
+                TimePickerDialog(this@MainActivity, { _, hour, minute ->
+                    queryEndHour = hour
+                    queryEndMinute = minute
+                    updateQueryTimeButtons()
+                }, queryEndHour, queryEndMinute, true).show()
+            }
+        }
+        val startColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        startColumn.addView(TextView(this).apply { text = "Başlangıç saati"; textSize = 11f; setTextColor(Color.GRAY) })
+        startColumn.addView(queryStartButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)))
+        val endColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        endColumn.addView(TextView(this).apply { text = "Bitiş saati"; textSize = 11f; setTextColor(Color.GRAY) })
+        endColumn.addView(queryEndButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)))
+        queryTimes.addView(startColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(5) })
+        queryTimes.addView(endColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(5) })
+        queryCard.addView(queryTimes)
+        updateQueryTimeButtons()
+        queryCard.addView(Button(this).apply {
+            text = "SEÇİLEN GÜZERGÂHI GÖSTER"
+            isAllCaps = false
+            setOnClickListener { showRouteForSelectedRange() }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(9) })
+        queryCard.addView(TextView(this).apply {
+            text = "Örnek: 07.05–07.45 veya 13.00–16.15. GPS noktaları cihazda saklanır."
+            textSize = 11f
+            setTextColor(Color.GRAY)
+            setPadding(0, dp(5), 0, 0)
+        })
+        layout.addView(queryCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+
         val historyCard = makeCard()
         historyCard.addView(TextView(this).apply {
             text = "GEÇMİŞ YÜRÜYÜŞLER"
@@ -481,7 +563,12 @@ class MainActivity : Activity() {
         setContentView(scrollView)
         DiabetesReminderScheduler.scheduleDaily(this)
         AutoWalkScheduler.schedule(this)
-        guideAutomaticTrackingPermissions()
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 103)
+        } else {
+            guideAutomaticTrackingPermissions()
+            ensureAutomaticTracking()
+        }
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 102)
         }
@@ -494,7 +581,7 @@ class MainActivity : Activity() {
             if (!alarm.canScheduleExactAlarms()) {
                 AlertDialog.Builder(this)
                     .setTitle("Otomatik saat ayarı")
-                    .setMessage("06.00 ve 23.30 saatlerine daha yakın çalışması için Ahmet Walk uygulamasına 'Alarmlar ve hatırlatıcılar' izni ver.")
+                    .setMessage("06.00 ve 22.30 saatlerine daha yakın çalışması için Ahmet Walk uygulamasına 'Alarmlar ve hatırlatıcılar' izni ver.")
                     .setPositiveButton("Ayarları aç") { _, _ ->
                         try {
                             startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
@@ -509,7 +596,7 @@ class MainActivity : Activity() {
             checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             AlertDialog.Builder(this)
                 .setTitle("Arka planda konum izni")
-                .setMessage("Baban uygulamayı açmayı unutsa da 06.00–23.30 arasında otomatik takip için Uygulama bilgisi > İzinler > Konum bölümünden 'Her zaman izin ver' seçilmelidir.")
+                .setMessage("Baban uygulamayı açmayı unutsa da 06.00–22.30 arasında otomatik takip için Uygulama bilgisi > İzinler > Konum bölümünden 'Her zaman izin ver' seçilmelidir.")
                 .setPositiveButton("Uygulama ayarlarını aç") { _, _ ->
                     try {
                         startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
@@ -518,6 +605,124 @@ class MainActivity : Activity() {
                 .setNegativeButton("Daha sonra", null)
                 .show()
         }
+    }
+
+    private fun ensureAutomaticTracking() {
+        val fineGranted = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val backgroundGranted = android.os.Build.VERSION.SDK_INT < 29 ||
+            checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fineGranted || !backgroundGranted) return
+
+        val now = Calendar.getInstance()
+        val hour = now.get(Calendar.HOUR_OF_DAY)
+        val minute = now.get(Calendar.MINUTE)
+        val inTrackingWindow = (hour > 6 || (hour == 6 && minute >= 0)) &&
+            (hour < 22 || (hour == 22 && minute < 30))
+        val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
+        if (inTrackingWindow && !prefs.getBoolean("walk_service_active", false)) {
+            try {
+                val serviceIntent = Intent(this, LocationTrackingService::class.java).putExtra("auto_tracking", true)
+                if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)
+                prefs.edit().putBoolean("auto_walk_active", true).apply()
+                statusText.text = "Otomatik GPS kaydı aktif. 22.30'da kendiliğinden duracak."
+            } catch (e: Exception) {
+                statusText.text = "GPS otomatik başlatılamadı: ${e.message}"
+            }
+        } else if (prefs.getBoolean("walk_service_active", false)) {
+            statusText.text = "GPS arka planda otomatik kayıt yapıyor."
+        } else {
+            statusText.text = "Otomatik kayıt her gün 06.00–22.30 arasında çalışır."
+        }
+    }
+
+    private fun showRouteForSelectedRange() {
+        val start = Calendar.getInstance().apply {
+            timeInMillis = queryCalendar.timeInMillis
+            set(Calendar.HOUR_OF_DAY, queryStartHour)
+            set(Calendar.MINUTE, queryStartMinute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val end = Calendar.getInstance().apply {
+            timeInMillis = queryCalendar.timeInMillis
+            set(Calendar.HOUR_OF_DAY, queryEndHour)
+            set(Calendar.MINUTE, queryEndMinute)
+            set(Calendar.SECOND, 59)
+            set(Calendar.MILLISECOND, 999)
+        }
+        if (end.timeInMillis <= start.timeInMillis) {
+            statusText.text = "Bitiş saati başlangıç saatinden sonra olmalı."
+            return
+        }
+
+        val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
+        val selectedDay = Calendar.getInstance().apply {
+            timeInMillis = queryCalendar.timeInMillis
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val today = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val isToday = selectedDay.timeInMillis == today.timeInMillis
+        val allPoints = if (isToday && prefs.getBoolean("walk_service_active", false)) {
+            JSONArray(prefs.getString("route_points", "[]"))
+        } else {
+            val history = try { JSONArray(prefs.getString("walk_history", "[]")) } catch (_: Exception) { JSONArray() }
+            var found = JSONArray()
+            for (i in 0 until history.length()) {
+                val session = history.optJSONObject(i) ?: continue
+                val sessionDay = Calendar.getInstance().apply {
+                    timeInMillis = session.optLong("date")
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                if (sessionDay.timeInMillis == selectedDay.timeInMillis) {
+                    found = try { JSONArray(session.optString("route_points", "[]")) } catch (_: Exception) { JSONArray() }
+                    break
+                }
+            }
+            found
+        }
+
+        val filtered = JSONArray()
+        for (i in 0 until allPoints.length()) {
+            val point = allPoints.optJSONObject(i) ?: continue
+            val timestamp = point.optLong("time", 0L)
+            if (timestamp in start.timeInMillis..end.timeInMillis) filtered.put(point)
+        }
+        if (filtered.length() < 2) {
+            statusText.text = "Seçilen saat aralığında yeterli GPS kaydı bulunamadı. Eski kayıtların saat bilgisi olmayabilir."
+            routeStepsText.text = "Seçilen zaman aralığında en az iki GPS noktası bulunamadı."
+            return
+        }
+
+        var distanceMeters = 0f
+        var previous: JSONObject? = null
+        for (i in 0 until filtered.length()) {
+            val point = filtered.getJSONObject(i)
+            if (previous != null) {
+                val result = FloatArray(1)
+                Location.distanceBetween(previous.getDouble("lat"), previous.getDouble("lon"),
+                    point.getDouble("lat"), point.getDouble("lon"), result)
+                distanceMeters += result[0]
+            }
+            previous = point
+        }
+        drawRoutePoints(filtered, true)
+        displayedRouteSessionDate = selectedDay.timeInMillis
+        val dateLabel = SimpleDateFormat("dd.MM.yyyy", Locale("tr", "TR")).format(Date(selectedDay.timeInMillis))
+        val timeLabel = String.format(Locale("tr", "TR"), "%02d:%02d–%02d:%02d",
+            queryStartHour, queryStartMinute, queryEndHour, queryEndMinute)
+        routeStepsText.text = "Seçilen kayıt: $dateLabel, $timeLabel\nGPS noktası: ${filtered.length()}\nYaklaşık mesafe: %.2f km\n\nSokak adlarını çevrimdışı göstermek için ilgili bölgenin harita verisinin önceden telefona indirilmiş olması gerekir.".format(Locale("tr", "TR"), distanceMeters / 1000f)
+        statusText.text = "Seçtiğin saat aralığının GPS rotası gösteriliyor."
     }
 
     private fun saveWalkingSession(distanceKm: Float, durationSeconds: Long, averageSpeed: Float): Long {
@@ -1309,6 +1514,16 @@ class MainActivity : Activity() {
             requestCode, permissions, grantResults
         )
 
+        if (requestCode == 103) {
+            if (grantResults.any { it == PackageManager.PERMISSION_GRANTED }) {
+                guideAutomaticTrackingPermissions()
+                ensureAutomaticTracking()
+            } else {
+                statusText.text = "Otomatik GPS kaydı için konum izni gereklidir."
+            }
+            return
+        }
+
         if (requestCode == 101) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && isWalking) {
                 startVoiceAssistant()
@@ -1341,6 +1556,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         mapView.onResume()
+        ensureAutomaticTracking()
         if (pendingCallFallback) {
             pendingCallFallback = false
             AlertDialog.Builder(this)
