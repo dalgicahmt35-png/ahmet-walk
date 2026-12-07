@@ -201,7 +201,9 @@ class LocationTrackingService : Service() {
             override fun onLocationResult(result: LocationResult) {
                 for (location in result.locations) {
 
-                    if (!location.hasAccuracy() || location.accuracy > 15f) {
+                    // Telefonun GPS'i yürüyüş sırasında 15 metreden daha düşük doğrulukta
+                    // rapor verebilir; 50 metreye kadar olan ölçümleri de değerlendir.
+                    if (!location.hasAccuracy() || location.accuracy > 50f) {
                         continue
                     }
 
@@ -227,15 +229,17 @@ class LocationTrackingService : Service() {
                         0f
                     }
 
-                    // Record normal walking and vehicle travel, not only walking pace.
-                    if (distance >= 2f &&
-                        distance <= 500f &&
-                        measuredSpeed >= 0.35f &&
-                        measuredSpeed <= 60f
-                    ) {
+                    // Yavaş yürüyüşte hız sensörü hatalı veya sıfır gelebilir.
+                    // Hareket mesafesine göre kayıt yap; gerçek yürüyüşleri hız filtresiyle eleme.
+                    if (distance >= 2f && distance <= 500f) {
                         totalDistance += distance
                         lastLocation = location
                         saveRoutePoint(location)
+                    } else if (distance > 500f) {
+                        // Ani GPS sıçraması mesafeye eklenmez; sonraki ölçüm yeni konumdan başlar.
+                        lastLocation = location
+                    } else if (distance < 2f) {
+                        lastLocation = location
                     }
                 }
             }
