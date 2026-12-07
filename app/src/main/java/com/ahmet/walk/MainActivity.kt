@@ -678,7 +678,7 @@ class MainActivity : Activity() {
                 exactAlarmPromptShown = true
                 AlertDialog.Builder(this)
                     .setTitle("Otomatik saat ayarı")
-                    .setMessage("06.00 ve 22.30 saatlerine daha yakın çalışması için Ahmet Walk uygulamasına 'Alarmlar ve hatırlatıcılar' izni ver. İzin verilmezse Android daha geç çalıştırabilir.")
+                    .setMessage("06.00 ve 22.00 saatlerine daha yakın çalışması için Ahmet Walk uygulamasına 'Alarmlar ve hatırlatıcılar' izni ver. İzin verilmezse Android daha geç çalıştırabilir.")
                     .setPositiveButton("Ayarları aç") { _, _ ->
                         try {
                             startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
@@ -700,7 +700,7 @@ class MainActivity : Activity() {
         val hour = now.get(Calendar.HOUR_OF_DAY)
         val minute = now.get(Calendar.MINUTE)
         val inTrackingWindow = (hour > 6 || (hour == 6 && minute >= 0)) &&
-            (hour < 22 || (hour == 22 && minute < 30))
+            (hour < 22 || (hour == 22 && minute < 0))
         val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
         if (inTrackingWindow && !prefs.getBoolean("walk_service_active", false)) {
             try {
@@ -755,27 +755,31 @@ class MainActivity : Activity() {
             set(Calendar.MILLISECOND, 0)
         }
         val isToday = selectedDay.timeInMillis == today.timeInMillis
-        val allPoints = if (isToday && prefs.getBoolean("walk_service_active", false)) {
-            JSONArray(prefs.getString("route_points", "[]"))
-        } else {
-            val history = try { JSONArray(prefs.getString("walk_history", "[]")) } catch (_: Exception) { JSONArray() }
-            var found = JSONArray()
-            for (i in 0 until history.length()) {
-                val session = history.optJSONObject(i) ?: continue
-                val sessionDay = Calendar.getInstance().apply {
-                    timeInMillis = session.optLong("date")
-                    set(Calendar.HOUR_OF_DAY, 0)
-                    set(Calendar.MINUTE, 0)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }
-                if (sessionDay.timeInMillis == selectedDay.timeInMillis) {
-                    found = try { JSONArray(session.optString("route_points", "[]")) } catch (_: Exception) { JSONArray() }
-                    break
-                }
-            }
-            found
+        // Bir günde kaydedilmiş otomatik ve manuel rotaları birlikte sorgula.
+        val history = try { JSONArray(prefs.getString("walk_history", "[]")) } catch (_: Exception) { JSONArray() }
+        val mergedPoints = mutableListOf<JSONObject>()
+        if (isToday && prefs.getBoolean("walk_service_active", false)) {
+            val livePoints = try { JSONArray(prefs.getString("route_points", "[]")) } catch (_: Exception) { JSONArray() }
+            for (i in 0 until livePoints.length()) livePoints.optJSONObject(i)?.let { mergedPoints.add(it) }
         }
+        for (i in 0 until history.length()) {
+            val session = history.optJSONObject(i) ?: continue
+            val sessionDay = Calendar.getInstance().apply {
+                timeInMillis = session.optLong("date")
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            if (sessionDay.timeInMillis != selectedDay.timeInMillis) continue
+            val sessionPoints = try { JSONArray(session.optString("route_points", "[]")) } catch (_: Exception) { JSONArray() }
+            for (j in 0 until sessionPoints.length()) sessionPoints.optJSONObject(j)?.let { mergedPoints.add(it) }
+        }
+        val allPoints = JSONArray()
+        mergedPoints
+            .distinctBy { "${it.optLong("time")}-${it.optDouble("lat")}-${it.optDouble("lon")}" }
+            .sortedBy { it.optLong("time") }
+            .forEach { allPoints.put(it) }
 
         val filtered = JSONArray()
         for (i in 0 until allPoints.length()) {
