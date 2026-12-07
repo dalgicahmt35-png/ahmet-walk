@@ -29,6 +29,8 @@ import org.maplibre.android.MapLibre
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.location.modes.CameraMode
@@ -568,11 +570,18 @@ class MainActivity : Activity() {
             source.setGeoJson(feature.toString())
 
             if (moveCamera) {
-                val last = points.getJSONObject(points.length() - 1)
-                mapLibreMap?.cameraPosition = CameraPosition.Builder()
-                    .target(LatLng(last.getDouble("lat"), last.getDouble("lon")))
-                    .zoom(15.0)
-                    .build()
+                val boundsBuilder = LatLngBounds.Builder()
+                for (i in 0 until points.length()) {
+                    val point = points.getJSONObject(i)
+                    boundsBuilder.include(LatLng(point.getDouble("lat"), point.getDouble("lon")))
+                }
+                val bounds = boundsBuilder.build()
+                mapLibreMap?.let { map ->
+                    map.animateCamera(
+                        CameraUpdateFactory.newLatLngBounds(bounds, dp(42)),
+                        500
+                    )
+                }
             }
         } catch (_: Exception) {
         }
