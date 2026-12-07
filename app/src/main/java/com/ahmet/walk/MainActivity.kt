@@ -1394,32 +1394,16 @@ class MainActivity : Activity() {
         }
     }
 
+    // Sesli asistan yalnızca yürüyüş başlangıcındaki şeker kontrolünü yapar.
+    // Eski zamanlanmış sağlık soruları tamamen devre dışı bırakıldı.
     private fun checkAssistantSchedule(elapsedMinutes: Long) {
-        if (!voiceAssistantActive || !isWalking) return
-        for (minute in assistantCheckpoints) {
-            if (elapsedMinutes >= minute.toLong() && lastAssistantCheckpoint < minute) {
-                lastAssistantCheckpoint = minute
-                if (assistantQuestionQueue.isEmpty()) beginHealthCheck(minute)
-                else assistantHandler.postDelayed({ beginHealthCheck(minute) }, 8000)
-                break
-            }
-        }
+        // Bilerek boş: ek soru sorulmayacak.
     }
 
     private fun beginHealthCheck(minute: Int) {
         if (!voiceAssistantActive || !isWalking) return
-        if (minute == 60) {
-            assistantQuestionQueue.add("Hüseyin, şu anda kendini nasıl hissediyorsun? Baş dönmesi, titreme, terleme veya halsizlik var mı?")
-        } else if (minute == 0) {
-            assistantQuestionQueue.add("Hüseyin amca, yanında hurma, kesme şeker veya meyve suyu gibi şekerli bir yiyecek var mı?")
-        } else {
-            assistantQuestionQueue.addAll(listOf(
-                "Hüseyin, şu anda kendini nasıl hissediyorsun? Baş dönmesi, titreme, terleme veya halsizlik var mı?",
-                "Kan şekerini ölçebildiysen şu an kaç çıktı?",
-                "Bu sabah kaç ünite insülin yaptın?",
-                "Yanında hızlıca tüketebileceğin şekerli bir yiyecek veya meyve suyu var mı?"
-            ))
-        }
+        assistantQuestionQueue.clear()
+        assistantQuestionQueue.add("Hüseyin amca, yanında hurma, kesme şeker veya meyve suyu gibi şekerli bir yiyecek var mı?")
         askNextAssistantQuestion()
     }
 
@@ -1902,7 +1886,6 @@ class MainActivity : Activity() {
             lastAnnouncedHundredMeters = 0
             updateManualWalkButtons()
 
-            speak("Hüseyin amca, yürüyüş öncesi güvenlik kontrolünü yapalım.")
             startVoiceAssistant()
             statusText.text = "GPS takip başladı!"
             handler.removeCallbacks(updater)
