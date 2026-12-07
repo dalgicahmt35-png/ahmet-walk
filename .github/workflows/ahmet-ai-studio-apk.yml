@@ -1,0 +1,46 @@
+name: Ahmet AI Studio Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - ahmet-ai-studio
+    paths:
+      - 'ahmet-ai-studio/**'
+      - 'android-ai-studio/**'
+      - '.github/workflows/ahmet-ai-studio-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+      - name: Bundle web app into Android assets
+        run: |
+          mkdir -p android-ai-studio/app/src/main/assets/ahmet-ai-studio
+          cp ahmet-ai-studio/index.html ahmet-ai-studio/app.js ahmet-ai-studio/style.css ahmet-ai-studio/manifest.webmanifest ahmet-ai-studio/sw.js ahmet-ai-studio/icon.svg android-ai-studio/app/src/main/assets/ahmet-ai-studio/
+      - name: Build debug APK
+        working-directory: android-ai-studio
+        run: gradle --no-daemon assembleDebug
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ahmet-AI-Studio-Android-APK
+          path: android-ai-studio/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
