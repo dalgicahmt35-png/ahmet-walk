@@ -34,6 +34,8 @@ jobs:
           MODEL_DIR="$(dirname "$MODEL_FILE")"
           if [ "$(basename "$MODEL_DIR")" = "am" ]; then MODEL_DIR="$(dirname "$MODEL_DIR")"; fi
           mv "$MODEL_DIR" app/src/main/assets/model-tr
+          # Vosk StorageService requires this marker file in every bundled model.
+          printf 'hanife-vosktr-small-0.3-v1\\n' > app/src/main/assets/model-tr/uuid
           test -f app/src/main/assets/model-tr/final.mdl -o -f app/src/main/assets/model-tr/am/final.mdl
       - name: Build APK
         working-directory: hanife-phone
