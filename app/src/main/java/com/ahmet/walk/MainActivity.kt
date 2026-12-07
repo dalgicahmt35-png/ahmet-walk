@@ -956,7 +956,9 @@ class MainActivity : Activity() {
         if (isSavedRouteSelected) return
         try {
             val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
-            val points = JSONArray(prefs.getString("route_points", "[]"))
+            // Manuel yürüyüş sürerken o yürüyüşün noktalarını canlı çiz.
+            val key = if (isWalking) "manual_route_points" else "route_points"
+            val points = JSONArray(prefs.getString(key, "[]"))
             drawRoutePoints(points, false)
         } catch (_: Exception) {
         }
@@ -1668,38 +1670,48 @@ class MainActivity : Activity() {
         isWalking = false
         handler.removeCallbacks(updater)
         stopVoiceAssistant()
+        mapLibreMap?.locationComponent?.cameraMode = CameraMode.NONE
 
-        if (points.length() >= 2) {
-            val averageSpeed = if (durationSeconds > 0L) {
-                (distanceMeters / 1000f) / (durationSeconds / 3600f)
-            } else 0f
-            val session = JSONObject().apply {
-                put("date", manualStartTimeMillis)
-                put("start_time", manualStartTimeMillis)
-                put("end_time", now)
-                put("distance_km", distanceMeters / 1000.0)
-                put("duration_seconds", durationSeconds)
-                put("average_speed", averageSpeed.toDouble())
-                put("route_points", points.toString())
-                put("automatic", false)
-                put("manual", true)
-            }
-            val history = try { JSONArray(prefs.getString("walk_history", "[]")) } catch (_: Exception) { JSONArray() }
-            history.put(session)
-            val trimmed = JSONArray()
-            val first = (history.length() - 30).coerceAtLeast(0)
-            for (i in first until history.length()) trimmed.put(history.getJSONObject(i))
-            prefs.edit().putString("walk_history", trimmed.toString()).apply()
-
-            isSavedRouteSelected = true
-            drawRoutePoints(points, true)
-            displayedRouteSessionDate = manualStartTimeMillis
-            routeStepsText.text = "Manuel yürüyüş kaydedildi. Sokak adları çözümleniyor..."
-            analyzeStreetRoute(manualStartTimeMillis, points)
-            statusText.text = "Yürüyüş tamamlandı: %.2f km".format(Locale("tr", "TR"), distanceMeters / 1000f)
-        } else {
-            statusText.text = "Yürüyüş bitti; rota oluşturmak için yeterli GPS noktası kaydedilmedi."
+        // GPS noktası az olsa bile yürüyüşün tarih ve süre kaydı kaybolmasın.
+        val averageSpeed = if (durationSeconds > 0L) {
+            (distanceMeters / 1000f) / (durationSeconds / 3600f)
+        } else 0f
+        val session = JSONObject().apply {
+            put("date", manualStartTimeMillis)
+            put("start_time", manualStartTimeMillis)
+            put("end_time", now)
+            put("distance_km", distanceMeters / 1000.0)
+            put("duration_seconds", durationSeconds)
+            put("average_speed", averageSpeed.toDouble())
+            put("route_points", points.toString())
+            put("gps_point_count", points.length())
+            put("automatic", false)
+            put("manual", true)
         }
+        val history = try { JSONArray(prefs.getString("walk_history", "[]")) } catch (_: Exception) { JSONArray() }
+        history.put(session)
+        val trimmed = JSONArray()
+        val first = (history.length() - 30).coerceAtLeast(0)
+        for (i in first until history.length()) trimmed.put(history.getJSONObject(i))
+        prefs.edit().putString("walk_history", trimmed.toString()).commit()
+
+        isSavedRouteSelected = points.length() >= 2
+        if (points.length() >= 2) {
+            drawRoutePoints(points, true)
+        }
+        displayedRouteSessionDate = manualStartTimeMillis
+        val durationLabel = String.format(Locale("tr", "TR"), "%02d:%02d:%02d",
+            durationSeconds / 3600, (durationSeconds % 3600) / 60, durationSeconds % 60)
+        routeStepsText.text = "YÜRÜYÜŞ KAYDI\nSüre: $durationLabel\nMesafe: %.2f km\nGPS noktası: ${points.length()}".format(
+            Locale("tr", "TR"), distanceMeters / 1000f
+        )
+        if (points.length() >= 2) {
+            routeStepsText.append("\n\nSokak adları çözümleniyor...")
+            analyzeStreetRoute(manualStartTimeMillis, points)
+        } else {
+            routeStepsText.append("\n\nHaritada çizilecek rota için yeterli GPS noktası alınamadı. Konum izni ve telefonun GPS ayarlarını kontrol et.")
+        }
+        statusText.text = "Yürüyüş kaydedildi: %.2f km".format(Locale("tr", "TR"), distanceMeters / 1000f)
 
         // Günlük otomatik takip çalışıyorsa servise dokunma; değilse manuel kayıt sonrası kapat.
         if (!prefs.getBoolean("auto_walk_active", false)) {
@@ -1745,6 +1757,15 @@ class MainActivity : Activity() {
             )
 
             startForegroundService(intent)
+
+            // Başlangıçta haritayı mevcut konuma getir ve yürüyüş boyunca kullanıcıyı izle.
+            mapLibreMap?.getStyle { style ->
+                enableMyLocation(style)
+                try {
+                    mapLibreMap?.locationComponent?.cameraMode = CameraMode.TRACKING
+                } catch (_: Exception) { }
+            }
+            moveMapToCurrentLocation()
 
             startTime = SystemClock.elapsedRealtime()
             isWalking = true
