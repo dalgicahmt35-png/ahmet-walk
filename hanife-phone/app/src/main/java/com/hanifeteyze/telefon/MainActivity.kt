@@ -269,14 +269,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
     private fun processRecognizedText(text: String) {
         if (!waitingForName) return
         waitingForName = false
-        awaitingConfirmation = false
-        pendingContact = null
         speechService?.stop()
         speechService = null
         transcriptView?.text = "Söylediğiniz: $text"
         if (awaitingConfirmation) {
             handleConfirmation(text)
         } else {
+            pendingContact = null
             handleName(text)
         }
     }
@@ -318,9 +317,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
             .groupBy { normalize(it.first) }
         val selected = matchingPeople.values.singleOrNull()?.firstOrNull()
         if (selected == null) {
-            setStatus("Rehberde tek bir kişi eşleştirilemedi.")
-            say("Hanife Teyzem, söylediğiniz kişiyi rehberde bulamadım. Bir daha söyler misin?") {
-                askAgain()
+            pendingContact = null
+            awaitingConfirmation = false
+            transcriptView?.text = "Söylediğiniz: $raw"
+            say("Hanife Teyzem, söylediğiniz isim $raw rehberde bulunamadı. Tekrar aramak istediğiniz ismi söyleyin.") {
+                waitingForName = true
+                startOfflineListening()
             }
             return
         }
@@ -343,10 +345,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
         if (no) {
             pendingContact = null
             awaitingConfirmation = false
-            waitingForName = true
-            say("Peki, aramayı iptal ettim. Kimi aramak istersin?") {
-                startOfflineListening()
-            }
+            waitingForName = false
+            assistantRunning = false
+            speechService?.stop()
+            speechService = null
+            transcriptView?.text = "Arama iptal edildi."
+            say("Peki Hanife Teyzem, arama iptal edildi.")
             return
         }
         if (yes) {
@@ -442,6 +446,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
     private fun stopAssistant() {
         assistantRunning = false
         waitingForName = false
+        awaitingConfirmation = false
+        pendingContact = null
         speechService?.stop()
         speechService = null
         tts?.stop()
