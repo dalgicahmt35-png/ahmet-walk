@@ -133,6 +133,7 @@ class LocationTrackingService : Service() {
                         latitude = last.optDouble("lat")
                         longitude = last.optDouble("lon")
                         time = last.optLong("time", System.currentTimeMillis())
+                        elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
                     }
                 }
             }
