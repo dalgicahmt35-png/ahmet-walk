@@ -43,26 +43,23 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Download offline Turkish speech model
+      - name: Download offline multilingual Whisper model
         working-directory: hanife-phone
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p app/src/main/assets
-          curl -fL --retry 3 --retry-delay 2 https://github.com/BartekReterski/VoskModels/releases/download/v1/vosk-model-small-tr-0.3.zip -o /tmp/vosk-tr.zip
-          echo "8c8d07cec1bce31add14967c16891c84152cdf76d391e33c08278119b9ea96e5  /tmp/vosk-tr.zip" | sha256sum -c -
-          mkdir -p /tmp/vosk-tr
-          unzip -q /tmp/vosk-tr.zip -d /tmp/vosk-tr
-          MODEL_FILE="$(find /tmp/vosk-tr -type f -name final.mdl -print -quit)"
-          test -n "$MODEL_FILE"
-          MODEL_DIR="$(dirname "$MODEL_FILE")"
-          if [ "$(basename "$MODEL_DIR")" = "am" ]; then
-            MODEL_DIR="$(dirname "$MODEL_DIR")"
-          fi
-          rm -rf app/src/main/assets/model-tr
-          mv "$MODEL_DIR" app/src/main/assets/model-tr
-          printf '%s\n' 'hanife-vosktr-small-0.3-v1' > app/src/main/assets/model-tr/uuid
-          test -f app/src/main/assets/model-tr/final.mdl -o -f app/src/main/assets/model-tr/am/final.mdl
+          mkdir -p app/src/main/assets/sherpa-whisper-tiny
+          curl -fL --retry 3 --retry-delay 2 https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.tar.bz2 -o /tmp/whisper-tiny.tar.bz2
+          mkdir -p /tmp/whisper-tiny
+          tar -xjf /tmp/whisper-tiny.tar.bz2 -C /tmp/whisper-tiny
+          ENC="$(find /tmp/whisper-tiny -type f -name 'tiny-encoder.int8.onnx' -print -quit)"
+          DEC="$(find /tmp/whisper-tiny -type f -name 'tiny-decoder.int8.onnx' -print -quit)"
+          TOK="$(find /tmp/whisper-tiny -type f -name 'tiny-tokens.txt' -print -quit)"
+          test -n "$ENC" && test -n "$DEC" && test -n "$TOK"
+          cp "$ENC" "$DEC" "$TOK" app/src/main/assets/sherpa-whisper-tiny/
+          test -s app/src/main/assets/sherpa-whisper-tiny/tiny-encoder.int8.onnx
+          test -s app/src/main/assets/sherpa-whisper-tiny/tiny-decoder.int8.onnx
+          test -s app/src/main/assets/sherpa-whisper-tiny/tiny-tokens.txt
 
       - name: Build debug APK
         working-directory: hanife-phone
