@@ -43,8 +43,8 @@ class DiabetesTrackerActivity : Activity() {
         graph.addView(chart); root.addView(graph)
 
         val form=card()
-        form.addView(label("GÜNLÜK ELLE KAYIT",14,true,Color.rgb(22,105,65)))
-        form.addView(label("Her öğünün açlık, tokluk ve iğne miktarını ayrı kutulara yaz. Boş alanlar kaydedilmez.",12,false,Color.DKGRAY))
+        form.addView(label("GÜNLÜK KAYIT",14,true,Color.rgb(22,105,65)))
+        form.addView(label("Sabah, öğle, akşam ve gece için açlık, tokluk ve insülin değerlerini sırayla gir. Boş alanlar kaydedilmez.",12,false,Color.DKGRAY))
         meals.forEach { meal ->
             val section=LinearLayout(this).apply {
                 orientation=1; setPadding(dp(10),dp(9),dp(10),dp(10))
@@ -71,7 +71,7 @@ class DiabetesTrackerActivity : Activity() {
 
     private fun saveManualRecords() {
         val now=System.currentTimeMillis()
-        val additions=mutableListOf<JSONObject>()
+        val additions=JSONArray()
         for ((meal,f) in fields) {
             val ft=f.fasting.text.toString().trim().replace(',','.')
             val pt=f.post.text.toString().trim().replace(',','.')
@@ -85,18 +85,24 @@ class DiabetesTrackerActivity : Activity() {
                 Toast.makeText(this,meal+" satırındaki değerleri kontrol et.",Toast.LENGTH_LONG).show(); return
             }
             if(fasting==null&&post==null&&units==null) continue
-            var unitsSaved=false
-            if(fasting!=null) {
-                additions.add(record(now+additions.size,meal,fasting,"Açlık ölçümü",units))
-                unitsSaved=units!=null
-            }
-            if(post!=null) additions.add(record(now+additions.size,meal,post,"Tokluk ölçümü",if(unitsSaved)null else units))
-            if(fasting==null&&post==null&&units!=null) additions.add(record(now+additions.size,meal,0.0,"İnsülin kaydı",units))
+            additions.put(JSONObject().apply {
+                put("id",now+additions.length())
+                put("date",now)
+                put("period",meal)
+                put("glucose",fasting?:post?:0.0)
+                if(fasting!=null)put("glucose_fasting",fasting)
+                if(post!=null)put("glucose_postmeal",post)
+                put("glucose_unit","mg/dL")
+                put("meal_state","Açlık ve tokluk")
+                if(units!=null)put("units",units)
+                put("source","manual")
+            })
         }
-        if(additions.isEmpty()){Toast.makeText(this,"Önce en az bir kutucuğu doldur.",Toast.LENGTH_LONG).show();return}
-        val all=readRecords(); additions.forEach { all.put(it) }
+        if(additions.length()==0){Toast.makeText(this,"Önce en az bir kutucuğu doldur.",Toast.LENGTH_LONG).show();return}
+        val all=readRecords()
+        for(i in 0 until additions.length()) all.put(additions.getJSONObject(i))
         val ok=getSharedPreferences("AhmetWalk",MODE_PRIVATE).edit().putString("diabetes_records",all.toString()).commit()
-        if(ok){fields.values.forEach{it.fasting.text.clear();it.post.text.clear();it.insulin.text.clear()};refresh();Toast.makeText(this,additions.size.toString()+" kayıt kaydedildi.",Toast.LENGTH_SHORT).show()}
+        if(ok){fields.values.forEach{it.fasting.text.clear();it.post.text.clear();it.insulin.text.clear()};refresh();Toast.makeText(this,additions.length().toString()+" öğün kaydedildi.",Toast.LENGTH_SHORT).show()}
         else Toast.makeText(this,"Kayıt kaydedilemedi.",Toast.LENGTH_LONG).show()
     }
 
@@ -113,8 +119,11 @@ class DiabetesTrackerActivity : Activity() {
         val sorted=(0 until records.length()).mapNotNull{records.optJSONObject(it)}.sortedByDescending{it.optLong("date")}
         if(sorted.isEmpty()){history.addView(label("Henüz kayıt yok.",14,false,Color.GRAY));return}
         sorted.take(100).forEach { r ->
+            val fasting=if(r.has("glucose_fasting"))r.optDouble("glucose_fasting").toString()+" mg/dL" else "—"
+            val post=if(r.has("glucose_postmeal"))r.optDouble("glucose_postmeal").toString()+" mg/dL" else "—"
             val g=r.optDouble("glucose",0.0)
-            val glucoseText=if(g>0)r.optString("meal_state")+": "+g+" mg/dL" else "Kan şekeri ölçümü yok"
+            val glucoseText=if(r.has("glucose_fasting")||r.has("glucose_postmeal"))"Açlık: "+fasting+" • Tokluk: "+post
+                else if(g>0)r.optString("meal_state")+": "+g+" mg/dL" else "Kan şekeri ölçümü yok"
             val dose=if(r.has("units"))r.optDouble("units").toString()+" ünite" else "Girilmedi"
             val item=label(dateFormat.format(Date(r.optLong("date")))+" • "+r.optString("period")+"\n"+glucoseText+"\nİğne: "+dose,13,false,Color.rgb(45,65,50))
             item.setPadding(dp(10),dp(10),dp(10),dp(10))
