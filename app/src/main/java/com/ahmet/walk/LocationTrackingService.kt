@@ -27,6 +27,7 @@ class LocationTrackingService : Service() {
     private var sessionStartWallTime = 0L
     private var autoTracking = false
     private var sessionSaved = false
+    private var firstStartCommand = true
 
     private val prefs by lazy {
         getSharedPreferences("AhmetWalk", MODE_PRIVATE)
@@ -127,7 +128,7 @@ class LocationTrackingService : Service() {
 
         // A manual walk can begin while the all-day GPS service is already running.
         // Keep the daily route intact instead of resetting its points.
-        if (serviceAlreadyActive && !restartingAfterProcessDeath) {
+        if (serviceAlreadyActive && !restartingAfterProcessDeath && !firstStartCommand) {
             prefs.edit().putBoolean("walk_service_active", true).apply()
             return START_STICKY
         }
@@ -164,6 +165,7 @@ class LocationTrackingService : Service() {
                 .putBoolean("walk_service_active", true)
                 .apply()
         }
+        firstStartCommand = false
         return START_STICKY
     }
 
