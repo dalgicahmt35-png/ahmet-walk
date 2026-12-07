@@ -96,7 +96,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun handleName(raw: String) {
-        val spoken = normalize(raw)
+        val spoken = normalize(raw.replace(Regex("(?i)\\\\b(ara|arar misin|telefon et|beni ara|aramak istiyorum)\\\\b"), " "))
         if (spoken.isBlank()) { askAgain(); return }
         val candidates = readContacts().filter { normalize(it.first).contains(spoken) || spoken.contains(normalize(it.first)) }
         val exact = candidates.firstOrNull { normalize(it.first) == spoken }
@@ -143,7 +143,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 override fun onCallStateChanged(state: Int, phoneNumber: String?) {
                     if (callActive && previousCallState != TelephonyManager.CALL_STATE_IDLE && state == TelephonyManager.CALL_STATE_IDLE) {
                         callActive = false
-                        say("Görüşmeniz bitti. Başka kimi aramak istiyorsun?") { listen() }
+                        say("Hanife Teyzem, görüşmeniz bitti. Uygulamayı kırmızı düğmeden kapatabilirsiniz.")
                     }
                     if (state == TelephonyManager.CALL_STATE_OFFHOOK) callActive = true
                     previousCallState = state
