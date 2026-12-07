@@ -67,6 +67,8 @@ class MainActivity : Activity() {
     private var queryEndHour = 22
     private var queryEndMinute = 0
     private var displayedRouteSessionDate: Long = -1L
+    // Keep a selected historical/manual route visible instead of replacing it with live daily points.
+    private var isSavedRouteSelected = false
     private var exactAlarmPromptShown = false
 
     private var mapLibreMap: MapLibreMap? = null
@@ -794,8 +796,9 @@ class MainActivity : Activity() {
             if (timestamp in start.timeInMillis..end.timeInMillis) filtered.put(point)
         }
         if (filtered.length() < 2) {
-            statusText.text = "Seçilen saat aralığında yeterli GPS kaydı bulunamadı. Eski kayıtların saat bilgisi olmayabilir."
-            routeStepsText.text = "Seçilen zaman aralığında en az iki GPS noktası bulunamadı."
+            isSavedRouteSelected = false
+            statusText.text = "Seçilen saat aralığında yeterli GPS kaydı bulunamadı. 06.00–22.00 arasındaki kayıtları ve seçtiğin tarihi kontrol et."
+            routeStepsText.text = "Bu tarih ve saat aralığında haritada çizilebilecek en az iki GPS noktası bulunamadı."
             return
         }
 
@@ -811,6 +814,7 @@ class MainActivity : Activity() {
             }
             previous = point
         }
+        isSavedRouteSelected = true
         drawRoutePoints(filtered, true)
         displayedRouteSessionDate = selectedDay.timeInMillis
         val dateLabel = SimpleDateFormat("dd.MM.yyyy", Locale("tr", "TR")).format(Date(selectedDay.timeInMillis))
@@ -949,6 +953,7 @@ class MainActivity : Activity() {
     }
 
     private fun updateRouteLine() {
+        if (isSavedRouteSelected) return
         try {
             val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
             val points = JSONArray(prefs.getString("route_points", "[]"))
@@ -964,6 +969,7 @@ class MainActivity : Activity() {
             val latest = history.optJSONObject(history.length() - 1) ?: return
             val points = JSONArray(latest.optString("route_points", "[]"))
             if (points.length() >= 2) {
+                isSavedRouteSelected = true
                 drawRoutePoints(points, true)
                 displayedRouteSessionDate = latest.optLong("date", -1L)
                 showSavedStreetSummary(latest)
@@ -979,9 +985,10 @@ class MainActivity : Activity() {
         try {
             val points = JSONArray(session.optString("route_points", "[]"))
             if (points.length() < 2) {
-                statusText.text = "Bu eski yürüyüş için rota kaydı bulunmuyor."
+                statusText.text = "Bu yürüyüşün kaydı var ancak haritada çizilecek en az iki GPS noktası bulunmuyor."
                 return
             }
+            isSavedRouteSelected = true
             drawRoutePoints(points, true)
             displayedRouteSessionDate = session.optLong("date", -1L)
             showSavedStreetSummary(session)
@@ -1684,6 +1691,7 @@ class MainActivity : Activity() {
             for (i in first until history.length()) trimmed.put(history.getJSONObject(i))
             prefs.edit().putString("walk_history", trimmed.toString()).apply()
 
+            isSavedRouteSelected = true
             drawRoutePoints(points, true)
             displayedRouteSessionDate = manualStartTimeMillis
             routeStepsText.text = "Manuel yürüyüş kaydedildi. Sokak adları çözümleniyor..."
@@ -1725,6 +1733,7 @@ class MainActivity : Activity() {
     private fun startWalking() {
         try {
             manualStartTimeMillis = System.currentTimeMillis()
+            isSavedRouteSelected = false
             getSharedPreferences("AhmetWalk", MODE_PRIVATE).edit()
                 .putBoolean("manual_walk_active", true)
                 .putLong("manual_walk_started_at", manualStartTimeMillis)
