@@ -92,6 +92,7 @@ class ComfyUIClient:
         prompt: str,
         duration_seconds: int,
         aspect_ratio: str,
+        negative_prompt: str = "",
     ) -> dict:
         dimensions = {
             "9:16": (480, 832),
@@ -102,6 +103,7 @@ class ComfyUIClient:
         replacements = {
             "__IMAGE__": uploaded_image,
             "__PROMPT__": prompt,
+            "__NEGATIVE_PROMPT__": negative_prompt,
             "__SEED__": secrets.randbelow(2**32),
             "__FRAMES__": duration_seconds * 24 + 1,
             "__WIDTH__": width,
