@@ -17,30 +17,50 @@ class ComfyUIClient:
         self.workflow_paths = workflow_paths
 
     async def status(self) -> dict:
+        workflow_state = {
+            mode: path.is_file() for mode, path in self.workflow_paths.items()
+        }
         try:
             async with httpx.AsyncClient(timeout=5.0) as client:
                 response = await client.get(f"{self.base_url}/system_stats")
                 response.raise_for_status()
                 data = response.json()
             devices = data.get("devices", [])
+            device = devices[0] if devices else {}
+            device_type = str(device.get("type", "unknown")).lower()
+            device_name = str(device.get("name", "unknown"))
+            is_gpu = device_type in {"cuda", "rocm", "mps", "xpu"} or any(
+                marker in device_name.lower()
+                for marker in ("nvidia", "geforce", "radeon", "tesla", "gpu")
+            )
+            vram_total = device.get("vram_total")
+            vram_free = device.get("vram_free")
             return {
                 "available": True,
                 "service": "ComfyUI",
-                "device": devices[0].get("name", "unknown") if devices else "unknown",
-                "workflows": {
-                    mode: path.is_file() for mode, path in self.workflow_paths.items()
-                },
-                "workflow_configured": all(path.is_file() for path in self.workflow_paths.values()),
+                "device": device_name,
+                "device_type": device_type,
+                "gpu_available": is_gpu,
+                "gpu_ready": is_gpu and all(workflow_state.values()),
+                "vram_total_bytes": vram_total,
+                "vram_free_bytes": vram_free,
+                "workflows": workflow_state,
+                "workflow_configured": all(workflow_state.values()),
+                "message": (
+                    "GPU ve workflow hazır."
+                    if is_gpu and all(workflow_state.values())
+                    else "ComfyUI bağlı ancak doğrulanmış GPU aygıtı veya workflow kurulumu eksik."
+                ),
             }
-        except (httpx.HTTPError, ValueError):
+        except (httpx.HTTPError, ValueError, TypeError):
             return {
                 "available": False,
                 "service": "ComfyUI",
-                "workflows": {
-                    mode: path.is_file() for mode, path in self.workflow_paths.items()
-                },
-                "workflow_configured": False,
-                "message": "ComfyUI sunucusuna ulaşılamıyor.",
+                "gpu_available": False,
+                "gpu_ready": False,
+                "workflows": workflow_state,
+                "workflow_configured": all(workflow_state.values()),
+                "message": "ComfyUI sunucusuna ulaşılamıyor; GPU durumu doğrulanamadı.",
             }
 
     def load_workflow(self, mode: str) -> dict:
