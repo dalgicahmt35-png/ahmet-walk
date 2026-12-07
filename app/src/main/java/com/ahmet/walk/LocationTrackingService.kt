@@ -185,10 +185,8 @@ class LocationTrackingService : Service() {
             put("automatic", true)
         }
         history.put(entry)
-        val trimmed = JSONArray()
-        val first = (history.length() - 30).coerceAtLeast(0)
-        for (i in first until history.length()) trimmed.put(history.getJSONObject(i))
-        prefs.edit().putString("walk_history", trimmed.toString()).commit()
+        // Otomatik yürüyüşlerin de tamamını geçmişte sakla; eski kayıtları silme.
+        prefs.edit().putString("walk_history", history.toString()).commit()
     }
 
     private fun startTracking() {
