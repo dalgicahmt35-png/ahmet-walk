@@ -193,11 +193,10 @@ class VoiceDiabetesEntryActivity : Activity() {
             else -> "Hüseyin, $meal öğünü tokluk kan şekerin kaç?"
         }
         status.text = question
-        val listen = { createRecognizer() }
         if (ttsReady) {
             tts?.speak(question, TextToSpeech.QUEUE_FLUSH, null, "cell-question")
-            handler.postDelayed(listen, (question.length * 75L + 1000L).coerceAtLeast(2300L))
-        } else handler.postDelayed(listen, 500L)
+            handler.postDelayed({ createRecognizer() }, (question.length * 75L + 1000L).coerceAtLeast(2300L))
+        } else handler.postDelayed({ createRecognizer() }, 500L)
     }
 
     private fun createRecognizer() {
