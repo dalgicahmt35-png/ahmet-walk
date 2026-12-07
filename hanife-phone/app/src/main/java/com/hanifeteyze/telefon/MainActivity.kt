@@ -44,11 +44,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }, LinearLayout.LayoutParams(-1, 100))
         setContentView(root)
         tts = TextToSpeech(this, this)
-        if (needed.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) begin() else requestPermissions(needed, 71)
+        if (needed.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) { watchCalls(); begin() } else requestPermissions(needed, 71)
     }
 
     override fun onInit(result: Int) {
-        if (result == TextToSpeech.SUCCESS) tts?.language = Locale("tr", "TR")
+        if (result == TextToSpeech.SUCCESS) { val languageResult = tts?.setLanguage(Locale("tr", "TR")); if (languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED) status.text = "Türkçe ses paketi telefonda bulunamadı." }
     }
 
     private fun say(message: String, then: (() -> Unit)? = null) {
@@ -70,7 +70,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
-                override fun onError(error: Int) { if (!callActive) askAgain() }
+                override fun onError(error: Int) { if (!callActive) { if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) status.postDelayed({ listen() }, 900) else if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) say("Mikrofon izni gerekli. Lütfen uygulama izinlerini kontrol edin.") else askAgain() } }
                 override fun onResults(results: Bundle?) { handleName(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()) }
                 override fun onPartialResults(partialResults: Bundle?) {}
                 override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -86,6 +86,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "tr-TR")
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
         }
         try { speech?.startListening(intent) } catch (_: Exception) { askAgain() }
     }
