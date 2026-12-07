@@ -78,6 +78,37 @@ document.querySelectorAll('.mode-card').forEach(button=>button.addEventListener(
  :'<button type="button" data-prompt="Makine gövdesi sabit kalsın; yalnızca mil kendi ekseninde dönsün. Parça geometrileri değişmesin.">Mil dönsün</button><button type="button" data-prompt="Dişli çarklar birbirine uygun yönde dönsün. Diş sayısı ve geometrisi aynı kalsın.">Dişli hareketi</button><button type="button" data-prompt="Kamera nesnenin etrafında yavaşça dönsün. Nesnenin şekli ve oranları değişmesin.">3D kamera dönüşü</button>';
 }));
 document.getElementById('quickPrompts').addEventListener('click',e=>{const button=e.target.closest('[data-prompt]');if(!button)return;promptInput.value=button.dataset.prompt;charCount.textContent=promptInput.value.length+' / 1000'});
+
+function buildScenePlan(){
+ const request=promptInput.value.trim();
+ if(!request){notify('Önce hareket açıklamasını yaz.');promptInput.focus();return}
+ const human=selectedMode==='human';
+ const guard=human
+  ?'Kaynak fotoğraftaki kişinin kimliğini, yüz hatlarını, göz rengini, saç modelini, yaş görünümünü, vücut oranlarını ve kıyafetlerini aynen koru. Tek kişi olarak kalmalı; yüz değiştirme, yeni kişi ekleme veya uzuv çoğaltma yapma. Hareket anatomik, doğal ve yumuşak olsun.'
+  :'Kaynak nesnenin/makinenin siluetini, ölçü oranlarını, parça sayısını, bağlantı noktalarını, deliklerini, diş sayılarını, malzemesini ve renklerini aynen koru. Yalnızca tarif edilen parçayı hareket ettir; sabit parçalar sabit kalsın. Yeni parça üretme, geometriyi eğip bükme veya parçaları birleştirme.';
+ const camera='Kamera hareketi kontrollü ve yavaş olsun; kadraj, perspektif ve ışık sürekliliğini koru. Tek kesintisiz çekim, doğal hareket bulanıklığı, titreşimsiz görüntü.';
+ const prompt= 'KAYNAK GÖRSELİ REFERANS AL. '+guard+' İSTENEN HAREKET: '+request+' '+camera+' 5 saniye boyunca tek ve tutarlı sahne üret. Başlangıç karesindeki görünümle bitiş karesi arasında karakter/nesne tutarlılığını koru.';
+ const negative=human
+  ?'Yüz değişimi, kimlik kayması, farklı kişi, yüz erimesi, göz veya diş bozulması, ekstra parmak, ekstra kol/bacak, deforme anatomi, kıyafet değişimi, titreme, kare atlama, ani kamera sıçraması, yazı, logo, filigran.'
+  :'Geometri bozulması, şekil değişimi, eriyen metal, eğilen gövde, eksik veya fazla parça, değişen diş sayısı, kayan bağlantılar, yanlış dönme ekseni, parçaların iç içe geçmesi, titreşim, perspektif sıçraması, yazı, logo, filigran.';
+ document.getElementById('scenePrompt').textContent=prompt;
+ document.getElementById('negativePrompt').textContent=negative;
+ const beats=human
+  ?['0–1 sn: Kaynak fotoğraftaki duruş ve yüz sabitlenir.','1–4 sn: Yalnızca tarif edilen doğal hareket gerçekleşir.','4–5 sn: Hareket yumuşakça tamamlanır; yüz ve kıyafetler korunur.']
+  :['0–1 sn: Makinenin tüm parçaları ve başlangıç konumu sabitlenir.','1–4 sn: Yalnızca tarif edilen parça/eksen hareket eder; diğer parçalar sabit kalır.','4–5 sn: Hareket kontrollü biçimde tamamlanır; geometri ve bağlantılar korunur.'];
+ document.getElementById('sceneBeats').innerHTML=beats.map(x=>'<li>'+x+'</li>').join('');
+ document.getElementById('directorResults').hidden=false;
+ document.getElementById('directorResults').scrollIntoView({behavior:'smooth',block:'nearest'});
+ projectStatus.textContent='Sahne planı hazır';
+}
+document.getElementById('planSceneButton').addEventListener('click',buildScenePlan);
+document.getElementById('directorResults').addEventListener('click',async e=>{
+ const button=e.target.closest('[data-copy]');if(!button)return;
+ const value=document.getElementById(button.dataset.copy).textContent;
+ try{await navigator.clipboard.writeText(value);notify('Metin kopyalandı.')}
+ catch{const area=document.createElement('textarea');area.value=value;document.body.appendChild(area);area.select();document.execCommand('copy');area.remove();notify('Metin kopyalandı.')}
+});
+
 function updateOutput(){outputMeta.textContent=duration.value+' saniye · '+ratio.value}
 duration.addEventListener('change',updateOutput);ratio.addEventListener('change',updateOutput);
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
