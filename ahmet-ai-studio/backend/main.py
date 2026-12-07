@@ -78,6 +78,7 @@ async def create_job(
     mode: Literal["human", "object"] = Form("human"),
     duration_seconds: int = Form(5, ge=5, le=60),
     aspect_ratio: Literal["9:16", "16:9", "1:1"] = Form("9:16"),
+    negative_prompt: str = Form("", max_length=1000),
 ):
     if duration_seconds != 5:
         raise HTTPException(
@@ -109,6 +110,7 @@ async def create_job(
             prompt=prompt.strip(),
             duration_seconds=duration_seconds,
             aspect_ratio=aspect_ratio,
+            negative_prompt=negative_prompt.strip(),
         )
         prompt_id = await comfy.queue_workflow(workflow)
     except FileNotFoundError:
