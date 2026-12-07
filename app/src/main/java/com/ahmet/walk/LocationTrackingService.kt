@@ -100,7 +100,7 @@ class LocationTrackingService : Service() {
 
         val notification = Notification.Builder(this, "walking_channel")
             .setContentTitle("Ahmet Walk")
-            .setContentText("GPS konum kaydı arka planda aktif (06.00–22.30)")
+            .setContentText("GPS konum kaydı arka planda aktif (06.00–22.00)")
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .build()
 
