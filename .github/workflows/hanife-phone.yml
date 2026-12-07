@@ -29,10 +29,12 @@ jobs:
           echo "8c8d07cec1bce31add14967c16891c84152cdf76d391e33c08278119b9ea96e5  /tmp/vosk-tr.zip" | sha256sum -c -
           mkdir -p /tmp/vosk-tr
           unzip -q /tmp/vosk-tr.zip -d /tmp/vosk-tr
-          MODEL_DIR="$(find /tmp/vosk-tr -type f -path '*/am/final.mdl' -print -quit | sed 's#/am/final.mdl##')"
-          test -n "$MODEL_DIR"
+          MODEL_FILE="$(find /tmp/vosk-tr -type f -name final.mdl -print -quit)"
+          test -n "$MODEL_FILE"
+          MODEL_DIR="$(dirname "$MODEL_FILE")"
+          if [ "$(basename "$MODEL_DIR")" = "am" ]; then MODEL_DIR="$(dirname "$MODEL_DIR")"; fi
           mv "$MODEL_DIR" app/src/main/assets/model-tr
-          test -f app/src/main/assets/model-tr/am/final.mdl
+          test -f app/src/main/assets/model-tr/final.mdl -o -f app/src/main/assets/model-tr/am/final.mdl
       - name: Build APK
         working-directory: hanife-phone
         run: gradle assembleDebug --stacktrace
