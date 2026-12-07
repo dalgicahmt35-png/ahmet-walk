@@ -18,6 +18,7 @@ import android.widget.Toast
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import org.json.JSONObject
+import org.json.JSONArray
 import org.vosk.Model
 import org.vosk.Recognizer
 import org.vosk.android.RecognitionListener
@@ -203,12 +204,55 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
         setStatus(message)
     }
 
+    private fun buildSpeechGrammar(): String {
+        val phrases = linkedSetOf<String>()
+        if (awaitingConfirmation) {
+            phrases.addAll(listOf("evet", "hayır", "hayir", "tamam", "olur", "onay", "iptal", "istemiyorum", "vazgeç"))
+        } else {
+            phrases.add("[unk]")
+            phrases.addAll(listOf("kızım", "oğlum", "amca", "teyze", "annem", "babam"))
+            readContacts().forEach { contact ->
+                val name = contact.first.trim().lowercase(Locale("tr", "TR"))
+                if (name.isNotBlank()) {
+                    phrases.add(name)
+                    val parts = name.split(Regex("\\s+")).filter { it.isNotBlank() }
+                    phrases.addAll(parts)
+                    parts.forEach { part ->
+                        listOf("kızım", "oğlum", "amca", "teyze").forEach { suffix ->
+                            phrases.add("$part $suffix")
+                        }
+                    }
+                }
+            }
+        }
+        return JSONArray(phrases.toList()).toString()
+    }
+
+    private fun extractAlternatives(json: String?): List<String> {
+        if (json.isNullOrBlank()) return emptyList()
+        return try {
+            val array = JSONObject(json).optJSONArray("alternatives") ?: return emptyList()
+            (0 until array.length()).mapNotNull { index ->
+                array.optJSONObject(index)?.optString("text")?.trim()?.takeIf { it.isNotBlank() }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     private fun startOfflineListening() {
         if (!assistantRunning || isFinishing || callActive) return
         try {
             speechService?.stop()
             speechService = null
-            val recognizer = Recognizer(model, 16000.0f)
+            // Önce rehberdeki isimleri içeren kısıtlı sözlük denenir.
+            // Model desteklemiyorsa mevcut genel tanımaya güvenli şekilde dönülür.
+            val recognizer = try {
+                Recognizer(model, 16000.0f, buildSpeechGrammar())
+            } catch (_: Exception) {
+                Recognizer(model, 16000.0f)
+            }
+            try { recognizer.setMaxAlternatives(5) } catch (_: Exception) { }
             speechService = SpeechService(recognizer, 16000.0f).also {
                 it.startListening(this)
             }
@@ -232,13 +276,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
     override fun onResult(hypothesis: String?) {
         val text = extractText(hypothesis)
         if (text.isBlank() || !waitingForName) return
-        runOnUiThread { processRecognizedText(text) }
+        val alternatives = extractAlternatives(hypothesis)
+        runOnUiThread { processRecognizedText(text, alternatives) }
     }
 
     override fun onFinalResult(hypothesis: String?) {
         val text = extractText(hypothesis)
         if (text.isNotBlank()) runOnUiThread {
-            if (waitingForName) processRecognizedText(text)
+            if (waitingForName) processRecognizedText(text, extractAlternatives(hypothesis))
         }
     }
 
@@ -266,7 +311,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
         }
     }
 
-    private fun processRecognizedText(text: String) {
+    private fun processRecognizedText(text: String, alternatives: List<String> = emptyList()) {
         if (!waitingForName) return
         waitingForName = false
         speechService?.stop()
@@ -276,7 +321,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
             handleConfirmation(text)
         } else {
             pendingContact = null
-            handleName(text)
+            handleName(text, alternatives)
         }
     }
 
@@ -290,7 +335,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
         }
     }
 
-    private fun handleName(raw: String) {
+    private fun handleName(raw: String, alternatives: List<String> = emptyList()) {
         val ignoredWords = setOf(
             "ara", "arar", "misin", "musun", "telefon", "et", "beni", "aramak",
             "istiyorum", "lutfen", "oglum", "oglumu", "kizim", "kizimi", "annem",
@@ -298,17 +343,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
             "amcam", "amcami", "kardesim", "kardesimi", "abim", "abimi", "ablami",
             "ablam", "dayim", "dayimi", "halam", "halami"
         )
-        val words = normalize(raw).split(" ").filter { it.isNotBlank() && it !in ignoredWords }
-        if (words.isEmpty()) { askAgain(); return }
+        val variants = (listOf(raw) + alternatives).map { spoken ->
+            normalize(spoken).split(" ").filter { it.isNotBlank() && it !in ignoredWords }
+        }.filter { it.isNotEmpty() }
+        if (variants.isEmpty()) { askAgain(); return }
 
-        val candidates = readContacts().filter { contact ->
+        val contacts = readContacts()
+        val candidates = contacts.filter { contact ->
             val contactWords = normalize(contact.first).split(" ").filter { it.isNotBlank() }
-            val nameInSpeech = contactWords.isNotEmpty() &&
-                words.windowed(contactWords.size, 1, partialWindows = false).any { it == contactWords }
-            val speechIsPartOfName = contactWords.windowed(words.size, 1, partialWindows = false)
-                .any { it == words }
-            nameInSpeech || speechIsPartOfName
+            variants.any { words ->
+                val nameInSpeech = contactWords.isNotEmpty() &&
+                    words.windowed(contactWords.size, 1, partialWindows = false).any { it == contactWords }
+                val speechIsPartOfName = words.isNotEmpty() &&
+                    contactWords.windowed(words.size, 1, partialWindows = false).any { it == words }
+                val nearName = contactWords.any { nameWord ->
+                    words.any { spokenWord ->
+                        nameWord.length >= 5 && spokenWord.length >= 4 &&
+                            editDistance(nameWord, spokenWord) <= 1
+                    }
+                }
+                nameInSpeech || speechIsPartOfName || nearName
+            }
         }
+        // Alternatif çözümler de rehber isimleriyle karşılaştırılır.
         // Prefer an exact full-name match (e.g. "Ahmet Oğlum").
         // A contact may expose multiple phone rows; treat rows with the same
         // normalized display name as one person instead of rejecting the match.
@@ -408,6 +465,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
             }
         }
         return result
+    }
+
+    private fun editDistance(a: String, b: String): Int {
+        if (a == b) return 0
+        if (a.isEmpty()) return b.length
+        if (b.isEmpty()) return a.length
+        var previous = IntArray(b.length + 1) { it }
+        for (i in a.indices) {
+            val current = IntArray(b.length + 1)
+            current[0] = i + 1
+            for (j in b.indices) {
+                val cost = if (a[i] == b[j]) 0 else 1
+                current[j + 1] = minOf(current[j] + 1, previous[j + 1] + 1, previous[j] + cost)
+            }
+            previous = current
+        }
+        return previous[b.length]
     }
 
     private fun normalize(value: String): String {
