@@ -54,6 +54,9 @@ class AutoWalkReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED -> {
+                // A reboot kills the old service without onDestroy; clear its stale running flag.
+                context.getSharedPreferences("AhmetWalk", Context.MODE_PRIVATE).edit()
+                    .putBoolean("walk_service_active", false).apply()
                 AutoWalkScheduler.schedule(context)
                 val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
                 val minute = Calendar.getInstance().get(Calendar.MINUTE)
@@ -73,6 +76,8 @@ class AutoWalkReceiver : BroadcastReceiver() {
     }
 
     private fun startIfAllowed(context: Context) {
+        val prefs = context.getSharedPreferences("AhmetWalk", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("walk_service_active", false)) return
         val fine = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
         val background = Build.VERSION.SDK_INT < 29 || androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
         if (!fine || !background) {
