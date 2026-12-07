@@ -24,6 +24,15 @@ jobs:
           echo "Using sdkmanager: $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses || true
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Download offline Turkish speech model
+        working-directory: hanife-phone
+        run: |
+          mkdir -p app/src/main/assets
+          curl -fL --retry 3 https://alphacephei.com/vosk/models/vosk-model-small-tr-0.3.zip -o /tmp/vosk-tr.zip
+          mkdir -p /tmp/vosk-tr
+          unzip -q /tmp/vosk-tr.zip -d /tmp/vosk-tr
+          mv /tmp/vosk-tr/vosk-model-small-tr-0.3 app/src/main/assets/model-tr
+          test -f app/src/main/assets/model-tr/am/final.mdl
       - name: Build APK
         working-directory: hanife-phone
         run: gradle assembleDebug --stacktrace
@@ -33,5 +42,3 @@ jobs:
           name: Hanife-Teyze-Telefon-APK
           path: hanife-phone/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-
-# Rebuild requested for latest Hanife Teyze Telefon source.
