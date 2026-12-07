@@ -91,13 +91,12 @@ class MainActivity : Activity() {
     private var voiceAssistantActive = false
     private var assistantQuestionIndex = 0
     private val assistantHandler = Handler(Looper.getMainLooper())
-    private val assistantPhones = listOf("+905425838582", "+905376414185")
+    private val assistantPhones = listOf(AppContacts.primaryNumber, "+905376414185")
     private val assistantCheckpoints = listOf(60, 105, 135, 165, 180)
     private val assistantQuestionQueue = mutableListOf<String>()
     private var lastAssistantCheckpoint = -1
     private var assistantCurrentQuestion = ""
     private var pendingCallFallback = false
-    private var pendingSecondWhatsAppMessage: String? = null
 
     private val automaticMapUpdater = object : Runnable {
         override fun run() {
@@ -535,7 +534,7 @@ class MainActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, dp(66)
         ).apply { topMargin = dp(8) })
         emergencyCard.addView(TextView(this).apply {
-            text = "📞 Önce ilk numara; ulaşamazsan ikinci numara. WhatsApp konumu iki kişiye ayrı ayrı gönderilir."
+            text = "📞 Arama için önce 1. numara; ulaşamazsan 2. numara. WhatsApp konumu yalnızca 1. numaraya gönderilir."
             textSize = 11f
             setTextColor(Color.GRAY)
             setPadding(0, dp(5), 0, 0)
@@ -590,6 +589,28 @@ class MainActivity : Activity() {
             }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(6) })
         layout.addView(diabetesCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(10) })
+
+        val reportCard = makeCard()
+        reportCard.addView(TextView(this).apply {
+            text = "📤 GÜNLÜK RAPOR VE ARŞİV"
+            textSize = 14f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.rgb(22, 105, 65))
+        })
+        reportCard.addView(TextView(this).apply {
+            text = "Yürüyüş ve diyabet raporunu PDF, tüm geçmiş kayıtlarını yedek dosyası olarak WhatsApp’tan 1. sıradaki Ahmet numarasına gönder."
+            textSize = 12f
+            setTextColor(Color.DKGRAY)
+            setPadding(0, dp(5), 0, dp(7))
+        })
+        reportCard.addView(Button(this).apply {
+            text = "📄 Günlük rapor ve arşivi gönder"
+            isAllCaps = false
+            setOnClickListener { startActivity(Intent(this@MainActivity, DailyReportActivity::class.java)) }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
+        layout.addView(reportCard, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(10) })
 
@@ -1594,7 +1615,7 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(10), dp(18), dp(8))
         }
         panel.addView(TextView(this).apply {
-            text = "$reason\n\nÖnce ilk kişiyi ara; ulaşamazsan ikinci kişiyi ara. WhatsApp mesajını iki kişiye ayrı ayrı göndermelisin."
+            text = "$reason\n\nWhatsApp konumu 1. sıradaki Ahmet numarasına gönderilir. Arama için önce 1. kişiyi, ulaşamazsan 2. kişiyi arayabilirsin."
             textSize = 15f
             setTextColor(Color.DKGRAY)
             setPadding(0, 0, 0, dp(12))
@@ -1619,9 +1640,9 @@ class MainActivity : Activity() {
             ).apply { bottomMargin = dp(5) })
         }
         val whatsappBothButton = Button(this).apply {
-            text = "🟢 WhatsApp ile iki kişiye konum gönder"
+            text = "🟢 WhatsApp ile Ahmet’e konum gönder"
             isAllCaps = false
-            setOnClickListener { openWhatsAppToBoth(message) }
+            setOnClickListener { openWhatsAppToPrimary(message) }
         }
         panel.addView(whatsappBothButton, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
@@ -1656,9 +1677,8 @@ class MainActivity : Activity() {
         openDialer(assistantPhones[0])
     }
 
-    private fun openWhatsAppToBoth(message: String) {
-        pendingSecondWhatsAppMessage = message
-        openWhatsApp(assistantPhones[0], message)
+    private fun openWhatsAppToPrimary(message: String) {
+        openWhatsApp(AppContacts.primaryNumber, message)
     }
 
     private fun openWhatsApp(phone: String, message: String) {
@@ -1666,7 +1686,6 @@ class MainActivity : Activity() {
             val url = "https://wa.me/${phone.replace("+", "")}?text=${Uri.encode(message)}"
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (_: Exception) {
-            pendingSecondWhatsAppMessage = null
             Toast.makeText(this, "WhatsApp açılamadı.", Toast.LENGTH_LONG).show()
         }
     }
@@ -1934,16 +1953,6 @@ class MainActivity : Activity() {
                 .setMessage("Ulaşamadıysan ikinci acil kişiyi arayabilirsin.")
                 .setPositiveButton("İkinci kişiyi ara") { _, _ -> openDialer(assistantPhones[1]) }
                 .setNegativeButton("Ulaştım", null)
-                .show()
-        }
-        val secondMessage = pendingSecondWhatsAppMessage
-        if (secondMessage != null) {
-            pendingSecondWhatsAppMessage = null
-            AlertDialog.Builder(this)
-                .setTitle("İkinci kişiye de gönderilsin mi?")
-                .setMessage("İlk WhatsApp görüşmesine mesajı gönderdiysen ikinci numaraya da aynı konum mesajını açabilirsin. Gönder düğmesine WhatsApp içinde sen basmalısın.")
-                .setPositiveButton("İkinci WhatsApp'ı aç") { _, _ -> openWhatsApp(assistantPhones[1], secondMessage) }
-                .setNegativeButton("Şimdi değil", null)
                 .show()
         }
     }
