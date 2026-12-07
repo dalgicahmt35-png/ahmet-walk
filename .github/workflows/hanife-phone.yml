@@ -1,4 +1,5 @@
 name: Hanife Teyze Telefon APK
+# Rebuild for the latest contact-recognition improvements
 on: [push, workflow_dispatch]
 jobs:
   build:
