@@ -8,3 +8,9 @@
 #generatedVideo{width:100%;height:100%;object-fit:contain;background:#080a10}
 .download-video{display:block;text-align:center;text-decoration:none;margin-top:13px;padding:13px;border:1px solid #65558e;background:#242038;color:#d8ccff;border-radius:10px;font-size:11px;font-weight:700}
 .upload-area.dragover{border-color:#b9a4ff;background:#28233a}
+
+
+.director-panel{margin-top:22px;padding:14px;border:1px solid #4a4164;border-radius:12px;background:linear-gradient(145deg,#242238,#191e2b)}
+.director-head{display:flex;gap:10px;align-items:flex-start}.director-spark{color:#c8b8ff;font-size:20px}.director-head h2{font:700 13px Manrope;margin:2px 0 5px}.director-head p{font-size:9px;color:#a5aabd;line-height:1.5;margin:0}
+.director-button{width:100%;min-height:44px;margin-top:13px;border:1px solid #7966ad;border-radius:9px;background:#302a46;color:#e2d9ff;font:700 11px Manrope;text-align:left;padding:0 13px}.director-button span{float:right;font-size:17px}
+.director-results{margin-top:13px}.director-result{padding:11px;margin-top:8px;border:1px solid #3c4053;border-radius:9px;background:#151a26}.director-result-title{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:8px;letter-spacing:1px;color:#b9acd9;font-weight:700}.director-result-title button{border:1px solid #554a70;border-radius:6px;background:#29243a;color:#ded4ff;padding:6px 9px;font-size:9px}.director-result p{font-size:10px;line-height:1.65;color:#e1e4ec;white-space:pre-wrap;margin:9px 0 0}.director-result ol{padding-left:19px;margin:10px 0 2px}.director-result li{font-size:10px;line-height:1.6;color:#d4d9e4;margin:5px 0}.director-disclaimer{font-size:9px;line-height:1.55;color:#929bad;margin:10px 2px 0}
