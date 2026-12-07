@@ -176,6 +176,7 @@ class MainActivity : Activity() {
             ) { style ->
                 addRouteLayer(style)
                 enableMyLocation(style)
+                moveMapToCurrentLocation()
                 showLatestHistoryRoute()
                 updateRouteLine()
             }
@@ -186,7 +187,6 @@ class MainActivity : Activity() {
             map.uiSettings.isTiltGesturesEnabled = false
 
             map.cameraPosition = CameraPosition.Builder()
-                .target(LatLng(41.0082, 28.9784))
                 .zoom(14.5)
                 .build()
         }
@@ -1095,6 +1095,45 @@ class MainActivity : Activity() {
         }
     }
 
+
+    private fun moveMapToCurrentLocation() {
+        val fineGranted = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarseGranted = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fineGranted && !coarseGranted) return
+
+        try {
+            val client = LocationServices.getFusedLocationProviderClient(this)
+            client.getCurrentLocation(
+                if (fineGranted) Priority.PRIORITY_HIGH_ACCURACY else Priority.PRIORITY_BALANCED_POWER_ACCURACY,
+                CancellationTokenSource().token
+            ).addOnSuccessListener { location ->
+                if (location != null && mapLibreMap != null) {
+                    mapLibreMap?.animateCamera(
+                        CameraUpdateFactory.newLatLngZoom(
+                            LatLng(location.latitude, location.longitude), 16.0
+                        ),
+                        900
+                    )
+                } else {
+                    client.lastLocation.addOnSuccessListener { last ->
+                        if (last != null && mapLibreMap != null) {
+                            mapLibreMap?.animateCamera(
+                                CameraUpdateFactory.newLatLngZoom(
+                                    LatLng(last.latitude, last.longitude), 16.0
+                                ),
+                                900
+                            )
+                        }
+                    }
+                }
+            }
+        } catch (_: SecurityException) {
+            statusText.text = "Haritayı bulunduğun yere taşımak için konum izni gerekli."
+        } catch (e: Exception) {
+            statusText.text = "Mevcut konum alınamadı. GPS'i açıp tekrar dene."
+        }
+    }
+
     private fun enableMyLocation(style: Style) {
         val fine = checkSelfPermission(
             Manifest.permission.ACCESS_FINE_LOCATION
@@ -1560,6 +1599,7 @@ class MainActivity : Activity() {
             if (grantResults.any { it == PackageManager.PERMISSION_GRANTED }) {
                 guideAutomaticTrackingPermissions()
                 ensureAutomaticTracking()
+                moveMapToCurrentLocation()
             } else {
                 statusText.text = "Otomatik GPS kaydı için konum izni gereklidir."
             }
@@ -1585,6 +1625,7 @@ class MainActivity : Activity() {
             }
 
             checkPermissionAndStart()
+            moveMapToCurrentLocation()
         } else {
             statusText.text = "Konum izni verilmedi."
         }
