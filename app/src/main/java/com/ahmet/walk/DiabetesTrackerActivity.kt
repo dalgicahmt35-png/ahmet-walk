@@ -17,6 +17,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Calendar
 import java.util.Locale
 
 class DiabetesTrackerActivity : Activity() {
@@ -28,6 +29,8 @@ class DiabetesTrackerActivity : Activity() {
     private lateinit var unitsInput: EditText
     private lateinit var mealStateSpinner: Spinner
     private lateinit var noteInput: EditText
+    private lateinit var selectedDateButton: Button
+    private val selectedRecordDate = Calendar.getInstance()
     private val dateFormat = SimpleDateFormat("HH:mm", Locale("tr", "TR"))
     private val dayFormat = SimpleDateFormat("EEEE, dd MMMM yyyy", Locale("tr", "TR"))
     private val dayKeyFormat = SimpleDateFormat("yyyy-MM-dd", Locale("tr", "TR"))
@@ -59,8 +62,14 @@ class DiabetesTrackerActivity : Activity() {
 
         val form = card()
         form.addView(sectionTitle("YENİ ÖLÇÜM / İNSÜLİN KAYDI"))
+        selectedDateButton = Button(this).apply {
+            isAllCaps = false
+            setOnClickListener { showRecordDatePicker() }
+        }
+        updateSelectedDateButton()
+        addField(form, "Kayıt tarihi (geçmiş tarih seçebilirsin)", selectedDateButton)
         periodSpinner = spinner(periods)
-        addField(form, "Zaman", periodSpinner)
+        addField(form, "Öğün", periodSpinner)
         glucoseInput = edit("Örn. 125")
         glucoseInput.inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
         addField(form, "İğne öncesi kan şekeri (mg/dL)", glucoseInput)
@@ -141,7 +150,14 @@ class DiabetesTrackerActivity : Activity() {
         val all = readRecords()
         val record = JSONObject().apply {
             put("id", System.currentTimeMillis())
-            put("date", System.currentTimeMillis())
+            val recordCalendar = (selectedRecordDate.clone() as Calendar).apply {
+                val now = Calendar.getInstance()
+                set(Calendar.HOUR_OF_DAY, now.get(Calendar.HOUR_OF_DAY))
+                set(Calendar.MINUTE, now.get(Calendar.MINUTE))
+                set(Calendar.SECOND, now.get(Calendar.SECOND))
+                set(Calendar.MILLISECOND, 0)
+            }
+            put("date", recordCalendar.timeInMillis)
             put("period", periodSpinner.selectedItem.toString())
             put("glucose", glucoseValue)
             put("glucose_unit", "mg/dL")
@@ -156,8 +172,34 @@ class DiabetesTrackerActivity : Activity() {
         insulinTypeInput.text.clear()
         unitsInput.text.clear()
         noteInput.text.clear()
+        selectedRecordDate.timeInMillis = System.currentTimeMillis()
+        updateSelectedDateButton()
         refreshRecords()
         Toast.makeText(this, "Kayıt günlüğe eklendi.", Toast.LENGTH_SHORT).show()
+    }
+
+
+    private fun showRecordDatePicker() {
+        DatePickerDialog(
+            this,
+            { _, year, month, dayOfMonth ->
+                selectedRecordDate.set(year, month, dayOfMonth)
+                updateSelectedDateButton()
+            },
+            selectedRecordDate.get(Calendar.YEAR),
+            selectedRecordDate.get(Calendar.MONTH),
+            selectedRecordDate.get(Calendar.DAY_OF_MONTH)
+        ).apply {
+            datePicker.maxDate = System.currentTimeMillis()
+            show()
+        }
+    }
+
+    private fun updateSelectedDateButton() {
+        if (::selectedDateButton.isInitialized) {
+            selectedDateButton.text = dayFormat.format(selectedRecordDate.time)
+                .replaceFirstChar { it.uppercase(Locale("tr", "TR")) }
+        }
     }
 
     private fun readRecords(): JSONArray {
