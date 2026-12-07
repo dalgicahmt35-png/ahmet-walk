@@ -1467,7 +1467,7 @@ class MainActivity : Activity() {
         statusText.text = "Hüseyin'in yanıtı alındı."
 
         // Yürüyüş öncesi hızlı şeker kontrolü: yoksa iki dakika sonra tekrar sor.
-        if (assistantCurrentQuestion.contains("yanında hurma", ignoreCase = true)) {
+        if (assistantCurrentQuestion.contains("yanında hurma", ignoreCase = true) || assistantCurrentQuestion.contains("şimdi yanına şekerli", ignoreCase = true)) {
             val negative = listOf("hayır", "yok", "almadım", "yanımda değil", "bulunmuyor")
                 .any { normalized.contains(it) }
             val positive = listOf("evet", "var", "aldım", "yanımda", "çantamda", "cebimde", "tamam")
