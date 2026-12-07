@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import android.provider.ContactsContract
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -27,6 +28,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var callActive = false
     private var previousCallState = TelephonyManager.CALL_STATE_IDLE
     private var pendingStart = false
+    private var offlineRecognition = false
     private val needed = arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,7 +73,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onInit(result: Int) {
-        if (result == TextToSpeech.SUCCESS) tts?.setLanguage(Locale("tr", "TR"))
+        if (result == TextToSpeech.SUCCESS) {
+            val turkish = Locale("tr", "TR")
+            tts?.setLanguage(turkish)
+            // Prefer a voice installed on the phone; never select a network-only TTS voice.
+            val localVoice = tts?.voices?.firstOrNull {
+                it.locale.language == "tr" && !it.isNetworkConnectionRequired
+            }
+            if (localVoice != null) tts?.voice = localVoice
+        }
     }
 
     private fun startSearch() {
@@ -96,10 +106,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun beginListeningFlow() {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            say("Bu telefonda ses tanıma hizmeti bulunamadı.")
+            say("Bu telefonda ses tanıma hizmeti bulunamadı. Türkçe ses tanıma paketini yüklemek gerekiyor.")
             return
         }
-        if (speech == null) speech = SpeechRecognizer.createSpeechRecognizer(this).apply {
+        // Android 12+ cihazlarda doğrudan cihaz içi tanımayı seç.
+        // Daha eski cihazlarda çevrimdışı tanımayı tercih et; dil paketi yüklü olmalı.
+        offlineRecognition = Build.VERSION.SDK_INT >= 31 &&
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+        if (speech == null) {
+            speech = if (offlineRecognition && Build.VERSION.SDK_INT >= 31) {
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            } else {
+                SpeechRecognizer.createSpeechRecognizer(this)
+            }.apply {
             setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {}
                 override fun onBeginningOfSpeech() {}
@@ -123,6 +142,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
         }
+        }
         askForName()
     }
 
@@ -141,6 +161,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "tr-TR")
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+            // Eski Android sürümlerinde sağlayıcıdan çevrimdışı tanımayı tercih etmesini ister.
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L)
         }
