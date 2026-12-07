@@ -387,7 +387,7 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(22, 105, 65))
         })
         automaticTrackingCard.addView(TextView(this).apply {
-            text = "Her gün 06.00–22.30 arasında, uygulama açılmadan da GPS konumları arka planda otomatik kaydedilir. Kayıt başlatma veya bitirme düğmesi yoktur."
+            text = "Her gün 06.00–22.00 arasında, uygulama açılmadan da GPS konumları arka planda otomatik kaydedilir. Kayıt başlatma veya bitirme düğmesi yoktur."
             textSize = 12f
             setTextColor(Color.DKGRAY)
             setPadding(0, dp(5), 0, 0)
@@ -411,8 +411,8 @@ class MainActivity : Activity() {
             setOnClickListener { showEmergencyDialog("Hüseyin acil yardım istiyor.") }
         }
         emergencyCard.addView(emergencyButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
-        ).apply { topMargin = dp(6) })
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(66)
+        ).apply { topMargin = dp(8) })
         emergencyCard.addView(TextView(this).apply {
             text = "📞 Önce ilk numara; ulaşamazsan ikinci numara. WhatsApp konumu iki kişiye ayrı ayrı gönderilir."
             textSize = 11f
@@ -454,12 +454,20 @@ class MainActivity : Activity() {
             setPadding(0, dp(5), 0, dp(7))
         })
         diabetesCard.addView(Button(this).apply {
-            text = "Diyabet Takibini Aç"
+            text = "🎙 Sesli Kan Şekeri ve İnsülin Girişi"
+            textSize = 15f
+            isAllCaps = false
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, VoiceDiabetesEntryActivity::class.java))
+            }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58)))
+        diabetesCard.addView(Button(this).apply {
+            text = "Diyabet Geçmişi ve Raporlar"
             isAllCaps = false
             setOnClickListener {
                 startActivity(Intent(this@MainActivity, DiabetesTrackerActivity::class.java))
             }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(6) })
         layout.addView(diabetesCard, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(10) })
