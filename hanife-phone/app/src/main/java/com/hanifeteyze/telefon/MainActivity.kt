@@ -35,6 +35,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
     private var callActive = false
     private var previousCallState = TelephonyManager.CALL_STATE_IDLE
     private var waitingForName = false
+    private var awaitingConfirmation = false
+    private var pendingContact: Pair<String, String>? = null
     private var modelReady = false
     private var modelLoading = false
     private var assistantRunning = false
@@ -168,6 +170,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
         }
         watchCalls()
         assistantRunning = true
+        awaitingConfirmation = false
+        pendingContact = null
         waitingForName = true
         transcriptView?.text = "Sizi dinlemeye hazırlanıyorum…"
         say("Hanife Teyzem, kimi aramak istersin?") {
@@ -228,23 +232,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
     override fun onResult(hypothesis: String?) {
         val text = extractText(hypothesis)
         if (text.isBlank() || !waitingForName) return
-        runOnUiThread {
-            transcriptView?.text = "Söylediğiniz: $text"
-            waitingForName = false
-            speechService?.stop()
-            speechService = null
-            handleName(text)
-        }
+        runOnUiThread { processRecognizedText(text) }
     }
 
     override fun onFinalResult(hypothesis: String?) {
         val text = extractText(hypothesis)
         if (text.isNotBlank()) runOnUiThread {
-            transcriptView?.text = "Söylediğiniz: $text"
-            if (waitingForName) {
-                waitingForName = false
-                handleName(text)
-            }
+            if (waitingForName) processRecognizedText(text)
         }
     }
 
@@ -272,8 +266,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
         }
     }
 
+    private fun processRecognizedText(text: String) {
+        if (!waitingForName) return
+        waitingForName = false
+        awaitingConfirmation = false
+        pendingContact = null
+        speechService?.stop()
+        speechService = null
+        transcriptView?.text = "Söylediğiniz: $text"
+        if (awaitingConfirmation) {
+            handleConfirmation(text)
+        } else {
+            handleName(text)
+        }
+    }
+
     private fun askAgain() {
         if (!assistantRunning || callActive || isFinishing) return
+        awaitingConfirmation = false
+        pendingContact = null
         waitingForName = true
         say("Hanife Teyzem, anlayamadım. Kimi aramak istersin?") {
             startOfflineListening()
@@ -314,13 +325,57 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
             return
         }
 
+        pendingContact = selected
+        awaitingConfirmation = true
+        transcriptView?.text = "Söylediğiniz: $raw"
+        say("Hanife Teyzem, ${selected.first} dediniz. Aramak için onay veriyor musunuz?") {
+            waitingForName = true
+            startOfflineListening()
+        }
+    }
+
+    private fun handleConfirmation(raw: String) {
+        val answer = normalize(raw)
+        val words = answer.split(" ").filter { it.isNotBlank() }
+        val no = words.any { it in setOf("hayir", "yok", "istemiyorum", "vazgec", "iptal", "arama") }
+        val yes = words.any { it in setOf("evet", "onayliyorum", "tamam", "olur", "ara", "onay") }
+
+        if (no) {
+            pendingContact = null
+            awaitingConfirmation = false
+            waitingForName = true
+            say("Peki, aramayı iptal ettim. Kimi aramak istersin?") {
+                startOfflineListening()
+            }
+            return
+        }
+        if (yes) {
+            val contact = pendingContact
+            if (contact == null) {
+                askAgain()
+                return
+            }
+            callContact(contact)
+            return
+        }
+
+        transcriptView?.text = "Söylediğiniz: $raw\n\nLütfen evet veya hayır deyin."
+        say("Lütfen evet ya da hayır deyin. Aramamı onaylıyor musunuz?") {
+            waitingForName = true
+            startOfflineListening()
+        }
+    }
+
+    private fun callContact(contact: Pair<String, String>) {
+        pendingContact = null
+        awaitingConfirmation = false
         callActive = true
         assistantRunning = false
-        transcriptView?.text = "Söylediğiniz: $raw\n\nŞu anda ${selected.first} aranıyor."
-        say("Şu anda ${selected.first} aranıyor.") {
+        transcriptView?.text = "Şu anda ${contact.first} aranıyor."
+        say("Şu anda ${contact.first} aranıyor.") {
             try {
                 if (checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
-                    startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(selected.second))))
+                    startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(contact.second))))
                 } else {
                     callActive = false
                     setStatus("Arama izni verilmedi.")
