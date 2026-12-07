@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - main
+      - apk148-manual-diabetes-emergency-ui
 
 jobs:
   build:
