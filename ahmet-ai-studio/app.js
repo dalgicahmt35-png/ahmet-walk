@@ -109,6 +109,56 @@ document.getElementById('directorResults').addEventListener('click',async e=>{
  catch{const area=document.createElement('textarea');area.value=value;document.body.appendChild(area);area.select();document.execCommand('copy');area.remove();notify('Metin kopyalandı.')}
 });
 
+
+const localGenerateButton=document.getElementById('localGenerateButton');
+const motionStyle=document.getElementById('motionStyle');
+const localProgress=document.getElementById('localProgress');
+const localProgressBar=document.getElementById('localProgressBar');
+const localProgressText=document.getElementById('localProgressText');
+function loadBitmap(file){
+ if('createImageBitmap' in window)return createImageBitmap(file);
+ return new Promise((resolve,reject)=>{const img=new Image();const url=URL.createObjectURL(file);img.onload=()=>{URL.revokeObjectURL(url);resolve(img)};img.onerror=reject;img.src=url});
+}
+function drawCover(ctx,img,w,h,scale,shiftX,shiftY){
+ const base=Math.max(w/img.width,h/img.height),drawW=img.width*base*scale,drawH=img.height*base*scale;
+ ctx.fillStyle='#080a10';ctx.fillRect(0,0,w,h);ctx.drawImage(img,(w-drawW)/2+shiftX,(h-drawH)/2+shiftY,drawW,drawH);
+}
+async function createLocalVideo(){
+ if(!selectedFile){notify('Önce galerinden bir fotoğraf seç.');return}
+ if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){notify('Bu tarayıcı video kaydını desteklemiyor. Chrome ile tekrar dene.');return}
+ localGenerateButton.disabled=true;generateButton.disabled=true;localProgress.hidden=false;localProgressBar.style.width='0%';localProgressText.textContent='Fotoğraf hazırlanıyor…';
+ let bitmap,stream;
+ try{
+  bitmap=await loadBitmap(selectedFile);
+  const shape=ratio.value,w=shape==='16:9'?1280:720,h=shape==='1:1'?720:shape==='16:9'?720:1280;
+  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d',{alpha:false});
+  const fps=30,totalFrames=150;stream=canvas.captureStream(fps);
+  const mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(type=>MediaRecorder.isTypeSupported(type));
+  if(!mime)throw new Error('Bu cihazda desteklenen WebM biçimi bulunamadı.');
+  const recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:5000000}),chunks=[];
+  recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  const stopped=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=()=>reject(new Error('Video kaydı sırasında hata oluştu.'))});
+  recorder.start(200);
+  for(let frame=0;frame<totalFrames;frame++){
+   const t=frame/(totalFrames-1),ease=t*t*(3-2*t);let scale=1,dx=0,dy=0;
+   if(motionStyle.value==='zoom')scale=1+0.20*ease;
+   else if(motionStyle.value==='zoomout')scale=1.20-0.20*ease;
+   else if(motionStyle.value==='pan'){scale=1.22;dx=(0.5-t)*w*0.16}
+   else{scale=1+0.16*ease;dx=(0.5-t)*w*0.07;dy=(t-0.5)*h*0.025}
+   drawCover(ctx,bitmap,w,h,scale,dx,dy);
+   if(frame%5===0){localProgressBar.style.width=Math.round((frame+1)/totalFrames*100)+'%';localProgressText.textContent='Video oluşturuluyor… %'+Math.round((frame+1)/totalFrames*100)}
+   await new Promise(resolve=>setTimeout(resolve,1000/fps));
+  }
+  recorder.stop();await stopped;const blob=new Blob(chunks,{type:'video/webm'});if(!blob.size)throw new Error('Video dosyası boş oluştu. Tekrar dene.');
+  if(activeVideoUrl)URL.revokeObjectURL(activeVideoUrl);activeVideoUrl=URL.createObjectURL(blob);
+  generatedVideo.src=activeVideoUrl;generatedVideo.hidden=false;stageImage.hidden=true;stagePlaceholder.hidden=true;
+  downloadVideo.href=activeVideoUrl;downloadVideo.download='ahmet-ai-studio-video.webm';downloadVideo.hidden=false;
+  projectStatus.textContent='Telefonunda video hazır';localProgressBar.style.width='100%';localProgressText.textContent='Tamamlandı · '+(blob.size/1024/1024).toFixed(1)+' MB';notify('Hareketli videon hazır. İzleyebilir veya indirebilirsin.');
+ }catch(error){notify(error.message||'Video oluşturulamadı.')}
+ finally{if(bitmap&&bitmap.close)bitmap.close();if(stream)stream.getTracks().forEach(track=>track.stop());localGenerateButton.disabled=false;generateButton.disabled=false}
+}
+localGenerateButton.addEventListener('click',createLocalVideo);
+
 function updateOutput(){outputMeta.textContent=duration.value+' saniye · '+ratio.value}
 duration.addEventListener('change',updateOutput);ratio.addEventListener('change',updateOutput);
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
