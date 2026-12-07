@@ -1,5 +1,5 @@
-name: Hanife Teyze Telefon APK
-"on":
+name: Hanife Teyze Telefon APK Build
+on:
   workflow_dispatch:
   push:
     paths:
