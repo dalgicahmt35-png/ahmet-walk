@@ -35,9 +35,9 @@ async function checkEngine(){
   if(!response.ok)throw new Error('API yanıt vermedi');
   const data=await response.json();
   if(data.available){
-   const ready=Boolean(data.workflow_configured);
-   setConnection(ready,ready?'Üretim motoru hazır':'Motor bağlı · Kurulum eksik');
-   engineNotice.textContent=ready?'Üretim motoru yanıt veriyor. Fotoğrafını ve komutunu gönderebilirsin.':'ComfyUI yanıt veriyor ancak gerekli workflow dosyalarından biri eksik.';
+   const ready=Boolean(data.gpu_ready);
+   setConnection(ready,ready?'GPU ve üretim motoru hazır':(data.gpu_available?'GPU bağlı · Workflow eksik':'GPU algılanmadı'));
+   engineNotice.textContent=ready?'GPU destekli üretim motoru hazır. Fotoğrafını ve komutunu gönderebilirsin.':(data.gpu_available?'GPU algılandı ancak gerekli workflow dosyalarından biri eksik.':'ComfyUI yanıt veriyor ancak GPU algılanmadı. Gerçek video üretimi için NVIDIA/CUDA destekli GPU sunucusu bağlanmalı.');
   }else{setConnection(false,'Üretim motoru çevrimdışı');engineNotice.textContent='API erişilebilir ancak ComfyUI üretim motoru çalışmıyor.'}
  }catch(error){setConnection(false,'API bağlantısı yok');engineNotice.textContent='Gerçek fotoğraf animasyonu için GPU sunucusu gerekiyor. Uygulama AI motoruna bağlandığında fotoğrafını ve hareket tarifini gönderecek.'}
 }
