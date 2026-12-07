@@ -15,6 +15,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.app.AlertDialog
+import android.app.Dialog
 import android.content.pm.PackageManager
 import android.widget.*
 import android.graphics.Color
@@ -54,6 +55,7 @@ class MainActivity : Activity() {
 
     private var mapLibreMap: MapLibreMap? = null
     private var routeSource: GeoJsonSource? = null
+    private var selectedRoutePoints = JSONArray()
 
     private val handler = Handler(Looper.getMainLooper())
     private var isWalking = false
@@ -204,13 +206,26 @@ class MainActivity : Activity() {
         layout.addView(statusText)
 
         val mapCard = makeCard()
-        mapCard.addView(TextView(this).apply {
+        val mapHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        mapHeader.addView(TextView(this).apply {
             text = "CANLI ROTA"
             textSize = 12f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(Color.rgb(70, 90, 78))
-            setPadding(0, 0, 0, dp(7))
-        })
+        }, LinearLayout.LayoutParams(0, dp(36), 1f))
+        mapHeader.addView(TextView(this).apply {
+            text = "⛶"
+            textSize = 25f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(22, 105, 65))
+            contentDescription = "Haritayı tam ekran aç"
+            isClickable = true
+            setOnClickListener { showFullscreenRouteMap() }
+        }, LinearLayout.LayoutParams(dp(44), dp(36)))
+        mapCard.addView(mapHeader)
         mapCard.addView(mapView, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(190)
         ))
@@ -515,6 +530,7 @@ class MainActivity : Activity() {
         try {
             val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
             val points = JSONArray(prefs.getString("route_points", "[]"))
+            if (points.length() >= 2) selectedRoutePoints = JSONArray(points.toString())
             drawRoutePoints(points, false)
         } catch (_: Exception) {
         }
@@ -526,7 +542,10 @@ class MainActivity : Activity() {
             if (history.length() == 0) return
             val latest = history.optJSONObject(history.length() - 1) ?: return
             val points = JSONArray(latest.optString("route_points", "[]"))
-            if (points.length() >= 2) drawRoutePoints(points, true)
+            if (points.length() >= 2) {
+                selectedRoutePoints = JSONArray(points.toString())
+                drawRoutePoints(points, true)
+            }
         } catch (_: Exception) {}
     }
 
@@ -537,10 +556,105 @@ class MainActivity : Activity() {
                 statusText.text = "Bu eski yürüyüş için rota kaydı bulunmuyor."
                 return
             }
+            selectedRoutePoints = JSONArray(points.toString())
             drawRoutePoints(points, true)
             statusText.text = "Seçtiğin yürüyüşün rotası haritada gösteriliyor."
         } catch (_: Exception) {
             statusText.text = "Bu yürüyüşün rotası açılamadı."
+        }
+    }
+
+    private fun showFullscreenRouteMap() {
+        val points = JSONArray(selectedRoutePoints.toString())
+        if (points.length() < 2) {
+            Toast.makeText(this, "Tam ekran göstermek için önce bir yürüyüş rotası seç.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val dialog = Dialog(this)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.WHITE)
+        }
+        val toolbar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(8), dp(12), dp(8))
+            setBackgroundColor(Color.rgb(22, 105, 65))
+        }
+        toolbar.addView(TextView(this).apply {
+            text = "YÜRÜYÜŞ ROTASI"
+            textSize = 16f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
+        }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        toolbar.addView(TextView(this).apply {
+            text = "✕"
+            textSize = 26f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            contentDescription = "Haritayı kapat"
+            isClickable = true
+            setOnClickListener { dialog.dismiss() }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        
+        val fullscreenMap = MapView(this)
+        root.addView(toolbar)
+        root.addView(fullscreenMap, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        dialog.setContentView(root)
+        dialog.setOnDismissListener {
+            fullscreenMap.onPause()
+            fullscreenMap.onStop()
+            fullscreenMap.onDestroy()
+        }
+        dialog.show()
+        dialog.window?.setLayout(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
+
+        fullscreenMap.onCreate(null)
+        fullscreenMap.onStart()
+        fullscreenMap.onResume()
+        fullscreenMap.getMapAsync { map ->
+            map.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
+                val coordinates = JSONArray()
+                val boundsBuilder = LatLngBounds.Builder()
+                for (i in 0 until points.length()) {
+                    val point = points.getJSONObject(i)
+                    val latitude = point.getDouble("lat")
+                    val longitude = point.getDouble("lon")
+                    coordinates.put(JSONArray().apply {
+                        put(longitude)
+                        put(latitude)
+                    })
+                    boundsBuilder.include(LatLng(latitude, longitude))
+                }
+
+                val geometry = JSONObject().apply {
+                    put("type", "LineString")
+                    put("coordinates", coordinates)
+                }
+                val feature = JSONObject().apply {
+                    put("type", "Feature")
+                    put("geometry", geometry)
+                    put("properties", JSONObject())
+                }
+                val source = GeoJsonSource("fullscreen-route-source", feature.toString())
+                style.addSource(source)
+                style.addLayer(
+                    LineLayer("fullscreen-route-line", "fullscreen-route-source").withProperties(
+                        PropertyFactory.lineColor(Color.BLUE),
+                        PropertyFactory.lineWidth(6f)
+                    )
+                )
+                map.animateCamera(
+                    CameraUpdateFactory.newLatLngBounds(boundsBuilder.build(), dp(56)),
+                    500
+                )
+            }
         }
     }
 
