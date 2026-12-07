@@ -299,7 +299,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
                 .any { it == words }
             nameInSpeech || speechIsPartOfName
         }
-        val selected = candidates.distinctBy { normalize(it.first) to it.second }.singleOrNull()
+        // Prefer an exact full-name match (e.g. "Ahmet Oğlum").
+        // A contact may expose multiple phone rows; treat rows with the same
+        // normalized display name as one person instead of rejecting the match.
+        val exactCandidates = candidates.filter { normalize(it.first) == normalize(raw) }
+        val matchingPeople = (exactCandidates.ifEmpty { candidates })
+            .groupBy { normalize(it.first) }
+        val selected = matchingPeople.values.singleOrNull()?.firstOrNull()
         if (selected == null) {
             setStatus("Rehberde tek bir kişi eşleştirilemedi.")
             say("Hanife Teyzem, söylediğiniz kişiyi rehberde bulamadım. Bir daha söyler misin?") {
