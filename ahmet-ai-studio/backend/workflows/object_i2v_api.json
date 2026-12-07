@@ -39,7 +39,7 @@
   "7": {
     "class_type": "CLIPTextEncode",
     "inputs": {
-      "text": "low quality, flicker, unstable object, changing shape, warped edges, bending rigid parts, extra components, missing components, distorted geometry, text, watermark",
+      "text": "__NEGATIVE_PROMPT__",
       "clip": [
         "38",
         0
