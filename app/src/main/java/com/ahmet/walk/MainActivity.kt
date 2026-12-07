@@ -38,6 +38,7 @@ import org.maplibre.android.location.modes.RenderMode
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.PropertyFactory
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
@@ -54,6 +55,8 @@ class MainActivity : Activity() {
 
     private var mapLibreMap: MapLibreMap? = null
     private var routeSource: GeoJsonSource? = null
+    private var routeStartSource: GeoJsonSource? = null
+    private var routeEndSource: GeoJsonSource? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private var isWalking = false
@@ -582,15 +585,40 @@ class MainActivity : Activity() {
         style.addSource(source)
         routeSource = source
 
+        // Başlangıç ve bitiş işaretleri için ayrı nokta kaynakları.
+        val startSource = GeoJsonSource("route-start-source", emptyGeoJson)
+        val endSource = GeoJsonSource("route-end-source", emptyGeoJson)
+        style.addSource(startSource)
+        style.addSource(endSource)
+        routeStartSource = startSource
+        routeEndSource = endSource
+
         val lineLayer = LineLayer(
             "route-line",
             "route-source"
         ).withProperties(
-            PropertyFactory.lineColor(Color.BLUE),
-            PropertyFactory.lineWidth(5f)
+            PropertyFactory.lineColor(Color.rgb(35, 115, 235)),
+            PropertyFactory.lineWidth(6f)
         )
-
         style.addLayer(lineLayer)
+
+        val startLayer = CircleLayer("route-start-marker", "route-start-source")
+            .withProperties(
+                PropertyFactory.circleRadius(9f),
+                PropertyFactory.circleColor(Color.rgb(25, 170, 75)),
+                PropertyFactory.circleStrokeColor(Color.WHITE),
+                PropertyFactory.circleStrokeWidth(3f)
+            )
+        style.addLayer(startLayer)
+
+        val endLayer = CircleLayer("route-end-marker", "route-end-source")
+            .withProperties(
+                PropertyFactory.circleRadius(9f),
+                PropertyFactory.circleColor(Color.rgb(220, 45, 45)),
+                PropertyFactory.circleStrokeColor(Color.WHITE),
+                PropertyFactory.circleStrokeWidth(3f)
+            )
+        style.addLayer(endLayer)
     }
 
     private fun updateRouteLine() {
@@ -650,6 +678,26 @@ class MainActivity : Activity() {
                 put("properties", JSONObject())
             }
             source.setGeoJson(feature.toString())
+
+            // İlk GPS noktası yeşil başlangıç, son nokta kırmızı bitiş işaretidir.
+            val first = points.getJSONObject(0)
+            val lastPoint = points.getJSONObject(points.length() - 1)
+            fun pointFeature(point: JSONObject): String {
+                val pointGeometry = JSONObject().apply {
+                    put("type", "Point")
+                    put("coordinates", JSONArray().apply {
+                        put(point.getDouble("lon"))
+                        put(point.getDouble("lat"))
+                    })
+                }
+                return JSONObject().apply {
+                    put("type", "Feature")
+                    put("geometry", pointGeometry)
+                    put("properties", JSONObject())
+                }.toString()
+            }
+            routeStartSource?.setGeoJson(pointFeature(first))
+            routeEndSource?.setGeoJson(pointFeature(lastPoint))
 
             if (moveCamera) {
                 val last = points.getJSONObject(points.length() - 1)
