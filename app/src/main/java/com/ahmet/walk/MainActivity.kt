@@ -910,7 +910,7 @@ class MainActivity : Activity() {
                 compoundDrawablePadding = dp(12)
                 setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.sym_action_call, 0, 0, 0)
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(Color.rgb(190, 35, 35))
+                    setColor(Color.rgb(25, 105, 190))
                     cornerRadius = dp(14).toFloat()
                 }
                 setOnClickListener {
