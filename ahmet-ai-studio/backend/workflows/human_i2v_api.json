@@ -39,7 +39,7 @@
   "7": {
     "class_type": "CLIPTextEncode",
     "inputs": {
-      "text": "low quality, flicker, unstable face, deformed hands, extra limbs, distorted geometry, changing object shape, text, watermark",
+      "text": "__NEGATIVE_PROMPT__",
       "clip": [
         "38",
         0
