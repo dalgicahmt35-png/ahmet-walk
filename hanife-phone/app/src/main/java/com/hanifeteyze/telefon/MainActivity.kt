@@ -553,3 +553,5 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
         super.onDestroy()
     }
 }
+
+// Contact recognition rebuild trigger
