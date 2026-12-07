@@ -34,8 +34,11 @@ async function checkEngine(){
   const response=await fetch(apiUrl('/api/engine/status'),{cache:'no-store'});
   if(!response.ok)throw new Error('API yanıt vermedi');
   const data=await response.json();
-  if(data.available){setConnection(true,'Üretim bilgisayarı bağlı');engineNotice.textContent='Motor bağlı. Seçilen mod için ComfyUI workflow kurulumu ayrıca kontrol edilir.'}
-  else{setConnection(false,'Üretim motoru çevrimdışı');engineNotice.textContent='API erişilebilir ancak ComfyUI üretim motoru çalışmıyor.'}
+  if(data.available){
+   const ready=Boolean(data.workflow_configured);
+   setConnection(ready,ready?'Üretim motoru hazır':'Motor bağlı · Kurulum eksik');
+   engineNotice.textContent=ready?'Üretim motoru yanıt veriyor. Fotoğrafını ve komutunu gönderebilirsin.':'ComfyUI yanıt veriyor ancak gerekli workflow dosyalarından biri eksik.';
+  }else{setConnection(false,'Üretim motoru çevrimdışı');engineNotice.textContent='API erişilebilir ancak ComfyUI üretim motoru çalışmıyor.'}
  }catch(error){setConnection(false,'API bağlantısı yok');engineNotice.textContent='Bu mobil arayüzün video üretmesi için API adresi ve ComfyUI motoru kurulmalıdır.'}
 }
 function loadImage(file){
@@ -95,7 +98,7 @@ async function watchJob(jobId){
    projectStatus.textContent='Video hazır';
    return;
   }
-  if(job.status==='failed')throw new Error('Video motoru üretimi tamamlayamadı. ComfyUI kuyruğunu ve model günlüklerini kontrol et.');
+  if(job.status==='failed')throw new Error(job.message||'Video motoru üretimi tamamlayamadı.');
   projectStatus.textContent=job.status==='queued'?'Üretim kuyruğunda':'Video üretiliyor';
   generateButton.innerHTML='<span>◌</span> Video hazırlanıyor…';
  }
