@@ -42,6 +42,7 @@ class LocationTrackingService : Service() {
         val point = JSONObject().apply {
             put("lat", location.latitude)
             put("lon", location.longitude)
+            put("time", location.time)
         }
 
         points.put(point)
@@ -94,7 +95,7 @@ class LocationTrackingService : Service() {
 
         val notification = Notification.Builder(this, "walking_channel")
             .setContentTitle("Ahmet Walk")
-            .setContentText("Yürüyüşün takip ediliyor")
+            .setContentText("GPS konum kaydı arka planda aktif (06.00–22.30)")
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .build()
 
@@ -114,21 +115,42 @@ class LocationTrackingService : Service() {
 
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val restartingAfterProcessDeath = intent == null && prefs.getBoolean("auto_walk_active", false)
         autoTracking = intent?.getBooleanExtra("auto_tracking", false)
             ?: prefs.getBoolean("auto_walk_active", false)
-        totalDistance = 0f
-        lastLocation = null
-        startTime = SystemClock.elapsedRealtime()
-        sessionStartWallTime = System.currentTimeMillis()
         sessionSaved = false
-        prefs.edit()
-            .putFloat("distance_m", 0f)
-            .putLong("elapsed_seconds", 0L)
-            .putFloat("speed_kmh", 0f)
-            .putString("route_points", "[]")
-            .putLong("active_walk_started_at", sessionStartWallTime)
-            .putBoolean("walk_service_active", true)
-            .apply()
+
+        if (restartingAfterProcessDeath) {
+            totalDistance = prefs.getFloat("distance_m", 0f)
+            val elapsedSeconds = prefs.getLong("elapsed_seconds", 0L)
+            startTime = SystemClock.elapsedRealtime() - elapsedSeconds * 1000L
+            sessionStartWallTime = prefs.getLong("active_walk_started_at", System.currentTimeMillis())
+            val savedPoints = try { JSONArray(prefs.getString("route_points", "[]")) } catch (_: Exception) { JSONArray() }
+            if (savedPoints.length() > 0) {
+                val last = savedPoints.optJSONObject(savedPoints.length() - 1)
+                if (last != null) {
+                    lastLocation = Location("AhmetWalk-restored").apply {
+                        latitude = last.optDouble("lat")
+                        longitude = last.optDouble("lon")
+                        time = last.optLong("time", System.currentTimeMillis())
+                    }
+                }
+            }
+            prefs.edit().putBoolean("walk_service_active", true).apply()
+        } else {
+            totalDistance = 0f
+            lastLocation = null
+            startTime = SystemClock.elapsedRealtime()
+            sessionStartWallTime = System.currentTimeMillis()
+            prefs.edit()
+                .putFloat("distance_m", 0f)
+                .putLong("elapsed_seconds", 0L)
+                .putFloat("speed_kmh", 0f)
+                .putString("route_points", "[]")
+                .putLong("active_walk_started_at", sessionStartWallTime)
+                .putBoolean("walk_service_active", true)
+                .apply()
+        }
         return START_STICKY
     }
 
@@ -139,6 +161,8 @@ class LocationTrackingService : Service() {
         val history = try { JSONArray(prefs.getString("walk_history", "[]")) } catch (_: Exception) { JSONArray() }
         val entry = JSONObject().apply {
             put("date", sessionStartWallTime)
+            put("start_time", sessionStartWallTime)
+            put("end_time", System.currentTimeMillis())
             put("distance_km", totalDistance / 1000.0)
             put("duration_seconds", elapsed)
             put("average_speed", if (elapsed > 0) (totalDistance / 1000.0) / (elapsed / 3600.0) else 0.0)
