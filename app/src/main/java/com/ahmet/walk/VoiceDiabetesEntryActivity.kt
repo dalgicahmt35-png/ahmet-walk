@@ -112,7 +112,7 @@ class VoiceDiabetesEntryActivity : Activity() {
                     hint = "Değer"
                     textSize = 14f
                     gravity = Gravity.CENTER
-                    singleLine = true
+                    maxLines = 1
                     inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
                     setPadding(dp(2), dp(4), dp(2), dp(4))
                     contentDescription = "$meal ${labels[index]} değeri"
