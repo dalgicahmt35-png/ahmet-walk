@@ -1,49 +1,75 @@
 name: Hanife Teyze Telefon APK
-# Rebuild for the latest contact-recognition improvements
-on: [push, workflow_dispatch]
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hanife-phone-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build Hanife Teyze APK
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Set up Java
+
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: true
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Check Android SDK
-        run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          ls "$ANDROID_HOME/platforms"
-          ls "$ANDROID_HOME/build-tools"
+
       - name: Download offline Turkish speech model
         working-directory: hanife-phone
+        shell: bash
         run: |
+          set -euo pipefail
           mkdir -p app/src/main/assets
-          curl -fL --retry 3 https://github.com/BartekReterski/VoskModels/releases/download/v1/vosk-model-small-tr-0.3.zip -o /tmp/vosk-tr.zip
+          curl -fL --retry 3 --retry-delay 2 https://github.com/BartekReterski/VoskModels/releases/download/v1/vosk-model-small-tr-0.3.zip -o /tmp/vosk-tr.zip
           echo "8c8d07cec1bce31add14967c16891c84152cdf76d391e33c08278119b9ea96e5  /tmp/vosk-tr.zip" | sha256sum -c -
           mkdir -p /tmp/vosk-tr
           unzip -q /tmp/vosk-tr.zip -d /tmp/vosk-tr
           MODEL_FILE="$(find /tmp/vosk-tr -type f -name final.mdl -print -quit)"
           test -n "$MODEL_FILE"
           MODEL_DIR="$(dirname "$MODEL_FILE")"
-          if [ "$(basename "$MODEL_DIR")" = "am" ]; then MODEL_DIR="$(dirname "$MODEL_DIR")"; fi
+          if [ "$(basename "$MODEL_DIR")" = "am" ]; then
+            MODEL_DIR="$(dirname "$MODEL_DIR")"
+          fi
+          rm -rf app/src/main/assets/model-tr
           mv "$MODEL_DIR" app/src/main/assets/model-tr
-          # Vosk StorageService requires this marker file in every bundled model.
-          printf 'hanife-vosktr-small-0.3-v1\\n' > app/src/main/assets/model-tr/uuid
+          printf '%s\n' 'hanife-vosktr-small-0.3-v1' > app/src/main/assets/model-tr/uuid
           test -f app/src/main/assets/model-tr/final.mdl -o -f app/src/main/assets/model-tr/am/final.mdl
-      - name: Build APK
+
+      - name: Build debug APK
         working-directory: hanife-phone
-        run: gradle assembleDebug --stacktrace
+        run: gradle --no-daemon assembleDebug --stacktrace
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Hanife-Teyze-Telefon-APK
           path: hanife-phone/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 14
