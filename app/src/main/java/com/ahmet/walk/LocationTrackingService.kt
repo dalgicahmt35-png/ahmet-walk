@@ -213,10 +213,11 @@ class LocationTrackingService : Service() {
                         0f
                     }
 
+                    // Record normal walking and vehicle travel, not only walking pace.
                     if (distance >= 2f &&
-                        distance <= 20f &&
-                        measuredSpeed >= 0.6f &&
-                        measuredSpeed <= 5f
+                        distance <= 500f &&
+                        measuredSpeed >= 0.35f &&
+                        measuredSpeed <= 60f
                     ) {
                         totalDistance += distance
                         lastLocation = location
