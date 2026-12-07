@@ -3,6 +3,8 @@ package com.ahmet.walk
 
 import android.Manifest
 import android.app.Activity
+import android.location.Geocoder
+import android.location.Location
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -52,6 +54,8 @@ class MainActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var mapView: MapView
     private lateinit var historyContainer: LinearLayout
+    private lateinit var routeStepsText: TextView
+    private var displayedRouteSessionDate: Long = -1L
 
     private var mapLibreMap: MapLibreMap? = null
     private var routeSource: GeoJsonSource? = null
@@ -259,14 +263,14 @@ class MainActivity : Activity() {
         addMapControl("+", "Haritayı büyüt", {
             mapLibreMap?.let { map ->
                 map.animateCamera(CameraUpdateFactory.zoomTo(
-                    (map.cameraPosition.zoom + 1f).coerceAtMost(20f)
+                    (map.cameraPosition.zoom + 1.0).coerceAtMost(20.0)
                 ))
             }
         })
         addMapControl("−", "Haritayı küçült", {
             mapLibreMap?.let { map ->
                 map.animateCamera(CameraUpdateFactory.zoomTo(
-                    (map.cameraPosition.zoom - 1f).coerceAtLeast(3f)
+                    (map.cameraPosition.zoom - 1.0).coerceAtLeast(3.0)
                 ))
             }
         })
@@ -280,7 +284,7 @@ class MainActivity : Activity() {
                     .addOnSuccessListener { location ->
                         if (location != null) {
                             mapLibreMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(
-                                LatLng(location.latitude, location.longitude), 16f
+                                LatLng(location.latitude, location.longitude), 16.0
                             ))
                         } else {
                             statusText.text = "Konum alınamadı. GPS'i açıp tekrar dene."
@@ -298,6 +302,23 @@ class MainActivity : Activity() {
         })
         mapCard.addView(mapFrame, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(250)
+        ))
+        mapCard.addView(TextView(this).apply {
+            text = "GEÇİLEN SOKAKLAR VE CADDELER"
+            textSize = 12f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.rgb(70, 90, 78))
+            setPadding(0, dp(12), 0, dp(5))
+        })
+        routeStepsText = TextView(this).apply {
+            text = "Yürüyüş tamamlandığında geçilen sokaklar burada sırasıyla listelenecek."
+            textSize = 13f
+            setTextColor(Color.rgb(55, 65, 58))
+            setPadding(dp(10), dp(9), dp(10), dp(9))
+            setBackgroundColor(Color.rgb(246, 249, 247))
+        }
+        mapCard.addView(routeStepsText, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         layout.addView(mapCard, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -343,7 +364,11 @@ class MainActivity : Activity() {
                     val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
                     val distanceKm = prefs.getFloat("distance_m", 0f) / 1000f
                     val averageSpeed = prefs.getFloat("speed_kmh", 0f)
-                    saveWalkingSession(distanceKm, elapsed, averageSpeed)
+                    val sessionDate = saveWalkingSession(distanceKm, elapsed, averageSpeed)
+                    displayedRouteSessionDate = sessionDate
+                    val finalRoutePoints = JSONArray(prefs.getString("route_points", "[]"))
+                    routeStepsText.text = "Geçilen sokak ve caddeler belirleniyor..."
+                    analyzeStreetRoute(sessionDate, finalRoutePoints)
                     val finalDistanceMeters = prefs.getFloat("distance_m", 0f)
                     val finalSteps = (finalDistanceMeters / 0.75f).roundToInt()
                     speak("Yürüyüş sona erdi. Toplam %.2f kilometre yürüdünüz. Yaklaşık %d adım attınız.".format(
@@ -495,8 +520,9 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun saveWalkingSession(distanceKm: Float, durationSeconds: Long, averageSpeed: Float) {
+    private fun saveWalkingSession(distanceKm: Float, durationSeconds: Long, averageSpeed: Float): Long {
         val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
+        val sessionDate = System.currentTimeMillis()
         val history = try {
             JSONArray(prefs.getString("walk_history", "[]"))
         } catch (_: Exception) {
@@ -504,7 +530,7 @@ class MainActivity : Activity() {
         }
 
         val session = JSONObject().apply {
-            put("date", System.currentTimeMillis())
+            put("date", sessionDate)
             put("distance_km", distanceKm.toDouble())
             put("duration_seconds", durationSeconds)
             put("average_speed", averageSpeed.toDouble())
@@ -520,6 +546,7 @@ class MainActivity : Activity() {
             trimmed.put(history.getJSONObject(i))
         }
         prefs.edit().putString("walk_history", trimmed.toString()).apply()
+        return sessionDate
     }
 
     private fun refreshHistory() {
@@ -636,7 +663,11 @@ class MainActivity : Activity() {
             if (history.length() == 0) return
             val latest = history.optJSONObject(history.length() - 1) ?: return
             val points = JSONArray(latest.optString("route_points", "[]"))
-            if (points.length() >= 2) drawRoutePoints(points, true)
+            if (points.length() >= 2) {
+                drawRoutePoints(points, true)
+                displayedRouteSessionDate = latest.optLong("date", -1L)
+                showSavedStreetSummary(latest)
+            }
         } catch (_: Exception) {}
     }
 
@@ -648,10 +679,117 @@ class MainActivity : Activity() {
                 return
             }
             drawRoutePoints(points, true)
+            displayedRouteSessionDate = session.optLong("date", -1L)
+            showSavedStreetSummary(session)
             statusText.text = "Seçtiğin yürüyüşün rotası haritada gösteriliyor."
         } catch (_: Exception) {
             statusText.text = "Bu yürüyüşün rotası açılamadı."
         }
+    }
+
+    private fun showSavedStreetSummary(session: JSONObject) {
+        if (!::routeStepsText.isInitialized) return
+        val summary = session.optString("route_streets", "")
+        routeStepsText.text = if (summary.isNotBlank()) summary
+            else "Bu yürüyüş için sokak adları henüz çıkarılmamış. Rota seçildiğinde çözümleme yapılacak."
+    }
+
+    private fun analyzeStreetRoute(sessionDate: Long, points: JSONArray) {
+        if (points.length() < 2) {
+            val message = "Sokak listesi oluşturmak için yeterli GPS noktası kaydedilmedi."
+            saveStreetSummary(sessionDate, message)
+            if (displayedRouteSessionDate == sessionDate && ::routeStepsText.isInitialized) routeStepsText.text = message
+            return
+        }
+
+        Thread {
+            val streetNames = mutableListOf<String>()
+            try {
+                val geocoder = Geocoder(this, Locale("tr", "TR"))
+                val sampled = mutableListOf<JSONObject>()
+                var lastSample: JSONObject? = null
+                var distanceSinceSample = 0f
+                for (i in 0 until points.length()) {
+                    val point = points.optJSONObject(i) ?: continue
+                    if (lastSample == null) {
+                        sampled.add(point)
+                        lastSample = point
+                        continue
+                    }
+                    val from = FloatArray(1)
+                    Location.distanceBetween(
+                        lastSample!!.getDouble("lat"), lastSample!!.getDouble("lon"),
+                        point.getDouble("lat"), point.getDouble("lon"), from
+                    )
+                    distanceSinceSample += from[0]
+                    if (distanceSinceSample >= 80f) {
+                        sampled.add(point)
+                        lastSample = point
+                        distanceSinceSample = 0f
+                    }
+                }
+                val finalPoint = points.optJSONObject(points.length() - 1)
+                if (finalPoint != null && (sampled.isEmpty() || sampled.last() !== finalPoint)) sampled.add(finalPoint)
+
+                val maxSamples = 35
+                val selected = if (sampled.size <= maxSamples) sampled else {
+                    val stride = (sampled.size - 1).toDouble() / (maxSamples - 1).toDouble()
+                    (0 until maxSamples).map { sampled[(it * stride).toInt()] }
+                }
+
+                for (point in selected) {
+                    try {
+                        val addresses = geocoder.getFromLocation(
+                            point.getDouble("lat"), point.getDouble("lon"), 1
+                        )
+                        val address = addresses?.firstOrNull()
+                        val road = address?.thoroughfare?.takeIf { it.isNotBlank() }
+                            ?: address?.featureName?.takeIf { it.isNotBlank() }
+                        if (road != null && (streetNames.isEmpty() || !streetNames.last().equals(road, ignoreCase = true))) {
+                            streetNames.add(road)
+                        }
+                    } catch (_: Exception) {
+                        // Geocoding may be unavailable temporarily; keep processing remaining samples.
+                    }
+                }
+            } catch (_: Exception) {
+            }
+
+            val summary = if (streetNames.isEmpty()) {
+                "Sokak adları harita servisinden alınamadı. GPS rotası haritada kayıtlı; internet bağlantısıyla tekrar denenebilir."
+            } else {
+                buildString {
+                    append("Geçilen güzergâh (GPS noktalarından tahmini):")
+                    streetNames.forEachIndexed { index, name ->
+                        append("\\n")
+                        append(if (index == 0) "1. Başlangıç: " else "${index + 1}. Sonra ")
+                        append(name)
+                        if (index > 0) append(" üzerinden devam edildi.")
+                    }
+                }
+            }
+
+            runOnUiThread {
+                saveStreetSummary(sessionDate, summary)
+                if (displayedRouteSessionDate == sessionDate && ::routeStepsText.isInitialized) {
+                    routeStepsText.text = summary
+                }
+                refreshHistory()
+            }
+        }.start()
+    }
+
+    private fun saveStreetSummary(sessionDate: Long, summary: String) {
+        val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
+        val history = try { JSONArray(prefs.getString("walk_history", "[]")) } catch (_: Exception) { JSONArray() }
+        for (i in 0 until history.length()) {
+            val session = history.optJSONObject(i) ?: continue
+            if (session.optLong("date") == sessionDate) {
+                session.put("route_streets", summary)
+                break
+            }
+        }
+        prefs.edit().putString("walk_history", history.toString()).apply()
     }
 
     private fun drawRoutePoints(points: JSONArray, moveCamera: Boolean) {
