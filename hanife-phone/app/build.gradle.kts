@@ -21,10 +21,5 @@ android {
     }
 }
 dependencies {
-    // Vosk Android needs JNA's Android AAR so libjnidispatch.so is packaged
-    // under the correct ABI (including arm64-v8a).
-    implementation("com.alphacephei:vosk-android:0.3.45") {
-        exclude(group = "net.java.dev.jna", module = "jna")
-    }
-    implementation("net.java.dev.jna:jna:5.17.0@aar")
+    implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v2.0.3")
 }
