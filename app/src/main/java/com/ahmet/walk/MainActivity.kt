@@ -1062,8 +1062,28 @@ class MainActivity : Activity() {
                         val address = addresses?.firstOrNull()
                         val road = address?.thoroughfare?.takeIf { it.isNotBlank() }
                             ?: address?.featureName?.takeIf { it.isNotBlank() }
-                        if (road != null && (streetNames.isEmpty() || !streetNames.last().equals(road, ignoreCase = true))) {
-                            streetNames.add(road)
+                        val neighborhood = address?.subLocality?.takeIf { it.isNotBlank() }
+                            ?: address?.locality?.takeIf { it.isNotBlank() }
+                        val district = address?.subAdminArea?.takeIf { it.isNotBlank() }
+                            ?: address?.locality?.takeIf { it.isNotBlank() }
+                        val city = address?.adminArea?.takeIf { it.isNotBlank() }
+                        val country = address?.countryName?.takeIf { it.isNotBlank() }
+                        val locationParts = listOfNotNull(
+                            neighborhood,
+                            district?.takeIf { !it.equals(neighborhood, ignoreCase = true) },
+                            city?.takeIf { !it.equals(district, ignoreCase = true) && !it.equals(neighborhood, ignoreCase = true) },
+                            country
+                        ).distinct()
+                        val place = locationParts.joinToString(" / ")
+                        val entry = when {
+                            road != null && place.isNotBlank() -> "$road — $place"
+                            road != null -> road
+                            place.isNotBlank() -> "Sokak adı alınamadı — $place"
+                            address?.getAddressLine(0)?.isNotBlank() == true -> address.getAddressLine(0)
+                            else -> null
+                        }
+                        if (entry != null && (streetNames.isEmpty() || !streetNames.last().equals(entry, ignoreCase = true))) {
+                            streetNames.add(entry)
                         }
                     } catch (_: Exception) {
                         // Geocoding may be unavailable temporarily; keep processing remaining samples.
