@@ -305,7 +305,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
     private fun extractText(json: String?): String {
         if (json.isNullOrBlank()) return ""
         return try {
-            JSONObject(json).optString("text").trim()
+            val result = JSONObject(json)
+            result.optString("text").trim().ifBlank {
+                result.optJSONArray("alternatives")
+                    ?.optJSONObject(0)?.optString("text")?.trim().orEmpty()
+            }
         } catch (_: Exception) {
             ""
         }
