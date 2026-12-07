@@ -1,6 +1,9 @@
 package com.hanifeteyze.telefon
 
 import android.Manifest
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -19,17 +22,17 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import org.json.JSONObject
 import org.json.JSONArray
-import org.vosk.Model
-import org.vosk.Recognizer
-import org.vosk.android.RecognitionListener
-import org.vosk.android.SpeechService
-import org.vosk.android.StorageService
+import com.k2fsa.sherpa.onnx.FeatureConfig
+import com.k2fsa.sherpa.onnx.OfflineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineRecognizer
+import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
 import java.text.Normalizer
 import java.util.Locale
 
-class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListener {
-    private var model: Model? = null
-    private var speechService: SpeechService? = null
+class MainActivity : Activity(), TextToSpeech.OnInitListener {
+    private var offlineRecognizer: OfflineRecognizer? = null
+    @Volatile private var recording = false
     private var tts: TextToSpeech? = null
     private var transcriptView: TextView? = null
     private var statusView: TextView? = null
@@ -142,22 +145,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
         if (modelReady || modelLoading) return
         modelLoading = true
         setStatus("Çevrimdışı Türkçe ses modeli hazırlanıyor…")
-        StorageService.unpack(
-            this,
-            "model-tr",
-            "model-tr",
-            { unpacked ->
-                model = unpacked
-                modelLoading = false
-                modelReady = true
-                setStatus("Hazır. Yeşil düğmeye basabilirsiniz.")
-            },
-            { error ->
-                modelLoading = false
-                setStatus("Çevrimdışı ses modeli açılamadı: ${error.message}")
-                Toast.makeText(this, "Türkçe ses modeli yüklenemedi.", Toast.LENGTH_LONG).show()
+        Thread {
+            try {
+                val dir = "sherpa-whisper-tiny"
+                val config = OfflineRecognizerConfig(
+                    featConfig = FeatureConfig(sampleRate = 16000, featureDim = 80),
+                    modelConfig = OfflineModelConfig(
+                        whisper = OfflineWhisperModelConfig(
+                            encoder = "$dir/tiny-encoder.int8.onnx",
+                            decoder = "$dir/tiny-decoder.int8.onnx",
+                            language = "tr",
+                            task = "transcribe"
+                        ),
+                        tokens = "$dir/tiny-tokens.txt",
+                        numThreads = 2,
+                        provider = "cpu"
+                    )
+                )
+                val recognizer = OfflineRecognizer(assetManager = assets, config = config)
+                runOnUiThread {
+                    offlineRecognizer = recognizer
+                    modelLoading = false
+                    modelReady = true
+                    setStatus("Hazır. İnternetsiz Türkçe ses tanıma kullanılıyor.")
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    modelLoading = false
+                    setStatus("Çevrimdışı ses modeli açılamadı: ${e.message}")
+                    Toast.makeText(this, "Ses modeli açılamadı.", Toast.LENGTH_LONG).show()
+                }
             }
-        )
+        }.start()
     }
 
     private fun startSearch() {
@@ -249,85 +268,64 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
     }
 
     private fun startOfflineListening() {
-        if (!assistantRunning || isFinishing || callActive) return
-        try {
-            speechService?.stop()
-            speechService = null
-            // Önce rehberdeki isimleri içeren kısıtlı sözlük denenir.
-            // Model desteklemiyorsa mevcut genel tanımaya güvenli şekilde dönülür.
-            val recognizer = try {
-                Recognizer(model, 16000.0f, buildSpeechGrammar())
-            } catch (_: Exception) {
-                Recognizer(model, 16000.0f)
+        if (!assistantRunning || isFinishing || callActive || recording) return
+        val recognizer = offlineRecognizer ?: run { setStatus("Ses modeli henüz hazır değil."); return }
+        recording = true
+        setStatus("Dinliyorum… İnternet bağlantısı kullanılmıyor.")
+        Thread {
+            var audioRecord: AudioRecord? = null
+            try {
+                val sampleRate = 16000
+                val minBuffer = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(4096)
+                audioRecord = AudioRecord(MediaRecorder.AudioSource.MIC, sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minBuffer)
+                if (audioRecord.state != AudioRecord.STATE_INITIALIZED) throw IllegalStateException("Mikrofon başlatılamadı")
+                val chunk = ShortArray(2048)
+                val samples = ArrayList<Float>(sampleRate * 7)
+                var heardVoice = false
+                var silentSamples = 0
+                audioRecord.startRecording()
+                while (recording && samples.size < sampleRate * 8) {
+                    val n = audioRecord.read(chunk, 0, chunk.size)
+                    if (n <= 0) continue
+                    var energy = 0.0
+                    for (i in 0 until n) {
+                        val v = chunk[i].toFloat() / 32768.0f
+                        samples.add(v)
+                        energy += v * v
+                    }
+                    if (kotlin.math.sqrt(energy / n) > 0.012) { heardVoice = true; silentSamples = 0 }
+                    else if (heardVoice) silentSamples += n
+                    if (heardVoice && silentSamples >= sampleRate) break
+                }
+                audioRecord.stop()
+                if (!recording) return@Thread
+                if (samples.size < sampleRate / 3 || !heardVoice) {
+                    runOnUiThread { if (assistantRunning) askAgain() }
+                    return@Thread
+                }
+                val stream = recognizer.createStream()
+                try {
+                    stream.acceptWaveform(samples.toFloatArray(), sampleRate)
+                    recognizer.decode(stream)
+                    val text = recognizer.getResult(stream).text.trim()
+                    runOnUiThread {
+                        if (assistantRunning && waitingForName && text.isNotBlank()) processRecognizedText(text)
+                        else if (assistantRunning && waitingForName) askAgain()
+                    }
+                } finally { stream.release() }
+            } catch (e: Exception) {
+                runOnUiThread { if (assistantRunning && waitingForName) { setStatus("Ses tanıma hatası: ${e.message}"); askAgain() } }
+            } finally {
+                try { audioRecord?.release() } catch (_: Exception) {}
+                recording = false
             }
-            try { recognizer.setMaxAlternatives(5) } catch (_: Exception) { }
-            speechService = SpeechService(recognizer, 16000.0f).also {
-                it.startListening(this)
-            }
-            setStatus("Dinliyorum… İnternet bağlantısı kullanılmıyor.")
-        } catch (error: Exception) {
-            setStatus("Ses tanıma başlatılamadı: ${error.message}")
-            say("Hanife Teyzem, şu anda sesini alamıyorum. Lütfen tekrar deneyelim.") {
-                startOfflineListening()
-            }
-        }
-    }
-
-    override fun onPartialResult(hypothesis: String?) {
-        val text = extractText(hypothesis)
-        if (text.isNotBlank()) runOnUiThread {
-            transcriptView?.text = "Duyduğum: $text"
-            setStatus("Sizi dinliyorum…")
-        }
-    }
-
-    override fun onResult(hypothesis: String?) {
-        val text = extractText(hypothesis)
-        if (text.isBlank() || !waitingForName) return
-        val alternatives = extractAlternatives(hypothesis)
-        runOnUiThread { processRecognizedText(text, alternatives) }
-    }
-
-    override fun onFinalResult(hypothesis: String?) {
-        val text = extractText(hypothesis)
-        if (text.isNotBlank()) runOnUiThread {
-            if (waitingForName) processRecognizedText(text, extractAlternatives(hypothesis))
-        }
-    }
-
-    override fun onError(exception: Exception?) {
-        runOnUiThread {
-            if (assistantRunning && waitingForName && !callActive) {
-                setStatus("Ses tanıma hatası: ${exception?.message ?: "Bilinmeyen hata"}")
-                askAgain()
-            }
-        }
-    }
-
-    override fun onTimeout() {
-        runOnUiThread {
-            if (assistantRunning && waitingForName && !callActive) askAgain()
-        }
-    }
-
-    private fun extractText(json: String?): String {
-        if (json.isNullOrBlank()) return ""
-        return try {
-            val result = JSONObject(json)
-            result.optString("text").trim().ifBlank {
-                result.optJSONArray("alternatives")
-                    ?.optJSONObject(0)?.optString("text")?.trim().orEmpty()
-            }
-        } catch (_: Exception) {
-            ""
-        }
+        }.start()
     }
 
     private fun processRecognizedText(text: String, alternatives: List<String> = emptyList()) {
         if (!waitingForName) return
         waitingForName = false
-        speechService?.stop()
-        speechService = null
+        recording = false
         transcriptView?.text = "Söylediğiniz: $text"
         if (awaitingConfirmation || awaitingCallApproval) {
             // Hem kişi doğrulamasını hem arama iznini onay/hayır akışına gönder.
@@ -449,8 +447,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
             awaitingCallApproval = false
             waitingForName = false
             assistantRunning = false
-            speechService?.stop()
-            speechService = null
+            recording = false
             transcriptView?.text = "İşlem iptal edildi."
             say("Peki Hanife Teyzem, işlem iptal edildi.")
             return
@@ -585,13 +582,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
         awaitingConfirmation = false
         awaitingCallApproval = false
         pendingContact = null
-        speechService?.stop()
-        speechService = null
+        recording = false
         tts?.stop()
         tts?.shutdown()
         tts = null
-        model?.close()
-        model = null
+        try { offlineRecognizer?.release() } catch (_: Exception) {}
+        offlineRecognizer = null
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
