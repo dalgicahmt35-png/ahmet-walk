@@ -33,3 +33,5 @@ jobs:
           name: Hanife-Teyze-Telefon-APK
           path: hanife-phone/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+# Rebuild requested for latest Hanife Teyze Telefon source.
