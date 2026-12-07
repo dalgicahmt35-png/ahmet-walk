@@ -92,6 +92,24 @@ class MainActivity : Activity() {
     private var pendingCallFallback = false
     private var pendingSecondWhatsAppMessage: String? = null
 
+    private val automaticMapUpdater = object : Runnable {
+        override fun run() {
+            if (::distanceText.isInitialized && ::timeText.isInitialized && ::speedText.isInitialized) {
+                updateRouteLine()
+                val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
+                val distanceMeters = prefs.getFloat("distance_m", 0f)
+                val elapsed = prefs.getLong("elapsed_seconds", 0L)
+                val hours = elapsed / 3600L
+                val minutes = (elapsed % 3600L) / 60L
+                val seconds = elapsed % 60L
+                distanceText.text = String.format(Locale("tr", "TR"), "%.2f km", distanceMeters / 1000f)
+                timeText.text = String.format(Locale("tr", "TR"), "%02d:%02d:%02d", hours, minutes, seconds)
+                speedText.text = String.format(Locale("tr", "TR"), "%.1f km/sa", prefs.getFloat("speed_kmh", 0f))
+            }
+            handler.postDelayed(this, 5000L)
+        }
+    }
+
     private val updater = object : Runnable {
         override fun run() {
             updateRouteLine()
@@ -563,6 +581,8 @@ class MainActivity : Activity() {
         val scrollView = ScrollView(this)
         scrollView.addView(layout)
         setContentView(scrollView)
+        handler.removeCallbacks(automaticMapUpdater)
+        handler.post(automaticMapUpdater)
         DiabetesReminderScheduler.scheduleDaily(this)
         AutoWalkScheduler.schedule(this)
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
@@ -1602,6 +1622,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         handler.removeCallbacks(updater)
+        handler.removeCallbacks(automaticMapUpdater)
         stopVoiceAssistant()
         textToSpeech?.stop()
         textToSpeech?.shutdown()
