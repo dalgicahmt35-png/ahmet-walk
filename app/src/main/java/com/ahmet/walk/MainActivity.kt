@@ -67,6 +67,7 @@ class MainActivity : Activity() {
     private var queryEndHour = 7
     private var queryEndMinute = 45
     private var displayedRouteSessionDate: Long = -1L
+    private var exactAlarmPromptShown = false
 
     private var mapLibreMap: MapLibreMap? = null
     private var routeSource: GeoJsonSource? = null
@@ -598,27 +599,11 @@ class MainActivity : Activity() {
 
 
     private fun guideAutomaticTrackingPermissions() {
-        if (android.os.Build.VERSION.SDK_INT >= 31) {
-            val alarm = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
-            if (!alarm.canScheduleExactAlarms()) {
-                AlertDialog.Builder(this)
-                    .setTitle("Otomatik saat ayarı")
-                    .setMessage("06.00 ve 22.30 saatlerine daha yakın çalışması için Ahmet Walk uygulamasına 'Alarmlar ve hatırlatıcılar' izni ver.")
-                    .setPositiveButton("Ayarları aç") { _, _ ->
-                        try {
-                            startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
-                        } catch (_: Exception) { }
-                    }
-                    .setNegativeButton("Şimdilik geç", null)
-                    .show()
-                return
-            }
-        }
         if (android.os.Build.VERSION.SDK_INT >= 29 &&
             checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             AlertDialog.Builder(this)
                 .setTitle("Arka planda konum izni")
-                .setMessage("Baban uygulamayı açmayı unutsa da 06.00–22.30 arasında otomatik takip için Uygulama bilgisi > İzinler > Konum bölümünden 'Her zaman izin ver' seçilmelidir.")
+                .setMessage("Otomatik GPS kaydı için Uygulama bilgisi > İzinler > Konum bölümünden 'Her zaman izin ver' seçilmelidir. İnternet gerekmez; GPS açık olmalıdır.")
                 .setPositiveButton("Uygulama ayarlarını aç") { _, _ ->
                     try {
                         startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
@@ -626,6 +611,23 @@ class MainActivity : Activity() {
                 }
                 .setNegativeButton("Daha sonra", null)
                 .show()
+            return
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 31 && !exactAlarmPromptShown) {
+            val alarm = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
+            if (!alarm.canScheduleExactAlarms()) {
+                exactAlarmPromptShown = true
+                AlertDialog.Builder(this)
+                    .setTitle("Otomatik saat ayarı")
+                    .setMessage("06.00 ve 22.30 saatlerine daha yakın çalışması için Ahmet Walk uygulamasına 'Alarmlar ve hatırlatıcılar' izni ver. İzin verilmezse Android daha geç çalıştırabilir.")
+                    .setPositiveButton("Ayarları aç") { _, _ ->
+                        try {
+                            startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+                        } catch (_: Exception) { }
+                    }
+                    .setNegativeButton("Şimdilik geç", null)
+                    .show()
+            }
         }
     }
 
@@ -1588,6 +1590,13 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         mapView.onResume()
+        val backgroundLocationGranted = android.os.Build.VERSION.SDK_INT < 29 ||
+            checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (backgroundLocationGranted) guideAutomaticTrackingPermissions()
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            val alarm = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
+            if (alarm.canScheduleExactAlarms()) AutoWalkScheduler.schedule(this)
+        }
         ensureAutomaticTracking()
         if (pendingCallFallback) {
             pendingCallFallback = false
