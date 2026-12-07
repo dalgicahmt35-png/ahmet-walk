@@ -27,7 +27,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var callActive = false
     private var previousCallState = TelephonyManager.CALL_STATE_IDLE
-    private var pendingStart = false
     private var offlineRecognition = false
     private val needed = arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE)
 
@@ -64,6 +63,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         // Uygulama açıldığında yalnızca hazır bekler; sesli asistan kendiliğinden konuşmaz.
         tts = TextToSpeech(this, this)
+
+        // Gerekli izinleri uygulama ilk açıldığında tek seferde iste.
+        requestInitialPermissions()
     }
 
     private fun circleBackground(color: Int) = GradientDrawable().apply {
@@ -84,10 +86,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun requestInitialPermissions() {
+        if (needed.any { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }) {
+            requestPermissions(needed, 71)
+        }
+    }
+
     private fun startSearch() {
         if (needed.any { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }) {
-            pendingStart = true
-            requestPermissions(needed, 71)
+            Toast.makeText(this, "Uygulamanın çalışması için ilk açılışta istenen izinleri kabul edin.", Toast.LENGTH_LONG).show()
             return
         }
         watchCalls()
@@ -265,13 +272,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (requestCode == 71) {
             if (needed.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) {
                 watchCalls()
-                if (pendingStart) {
-                    pendingStart = false
-                    beginListeningFlow()
-                }
+                Toast.makeText(this, "Kurulum tamamlandı. Yeşil düğmeye basarak arama yapabilirsiniz.", Toast.LENGTH_LONG).show()
             } else {
-                pendingStart = false
-                Toast.makeText(this, "Arama için mikrofon, rehber ve telefon izinlerini kabul edin.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "İzinler eksik. Uygulamanın çalışması için izinleri kabul edin.", Toast.LENGTH_LONG).show()
             }
         }
     }
