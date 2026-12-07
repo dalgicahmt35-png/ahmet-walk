@@ -37,6 +37,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
     private var previousCallState = TelephonyManager.CALL_STATE_IDLE
     private var waitingForName = false
     private var awaitingConfirmation = false
+    private var awaitingCallApproval = false
     private var pendingContact: Pair<String, String>? = null
     private var modelReady = false
     private var modelLoading = false
@@ -172,6 +173,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
         watchCalls()
         assistantRunning = true
         awaitingConfirmation = false
+        awaitingCallApproval = false
         pendingContact = null
         waitingForName = true
         transcriptView?.text = "Sizi dinlemeye hazırlanıyorum…"
@@ -332,6 +334,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
     private fun askAgain() {
         if (!assistantRunning || callActive || isFinishing) return
         awaitingConfirmation = false
+        awaitingCallApproval = false
         pendingContact = null
         waitingForName = true
         say("Hanife Teyzem, anlayamadım. Kimi aramak istersin?") {
@@ -353,35 +356,54 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
         if (variants.isEmpty()) { askAgain(); return }
 
         val contacts = readContacts()
-        val candidates = contacts.filter { contact ->
-            val contactWords = normalize(contact.first).split(" ").filter { it.isNotBlank() }
-            variants.any { words ->
-                val nameInSpeech = contactWords.isNotEmpty() &&
-                    words.windowed(contactWords.size, 1, partialWindows = false).any { it == contactWords }
-                val speechIsPartOfName = words.isNotEmpty() &&
-                    contactWords.windowed(words.size, 1, partialWindows = false).any { it == words }
-                val nearName = contactWords.any { nameWord ->
-                    words.any { spokenWord ->
-                        nameWord.length >= 5 && spokenWord.length >= 4 &&
-                            editDistance(nameWord, spokenWord) <= 1
+        // Rehberdeki her ismi söylenen kelimelerle puanla.
+        // Bir harflik ekleme/silme/değiştirme hatalarını da kabul et;
+        // en yakın tek kişi varsa önce kişiyi teyit et, doğrudan arama yapma.
+        fun wordDistance(a: String, b: String): Int {
+            if (a == b) return 0
+            if (a.length < 4 || b.length < 4) return Int.MAX_VALUE
+            return editDistance(a, b)
+        }
+        fun scoreContact(contactName: String): Int {
+            val nameWords = normalize(contactName).split(" ").filter { it.isNotBlank() }
+            if (nameWords.isEmpty()) return Int.MAX_VALUE
+            var best = Int.MAX_VALUE
+            for (words in variants) {
+                var total = 0
+                var matched = 0
+                for (nameWord in nameWords) {
+                    val distances = words.map { wordDistance(nameWord, it) }.filter { it <= 1 }
+                    if (distances.isNotEmpty()) {
+                        total += distances.minOrNull()!!
+                        matched++
                     }
                 }
-                nameInSpeech || speechIsPartOfName || nearName
+                // Tam adın tüm kelimeleri eşleşirse en yüksek öncelik.
+                if (matched == nameWords.size) total -= 2
+                if (matched > 0) {
+                    val score = total + (nameWords.size - matched) * 3
+                    if (score < best) best = score
+                }
             }
+            return best
         }
-        // Alternatif çözümler de rehber isimleriyle karşılaştırılır.
-        // Prefer an exact full-name match (e.g. "Ahmet Oğlum").
-        // A contact may expose multiple phone rows; treat rows with the same
-        // normalized display name as one person instead of rejecting the match.
-        val exactCandidates = candidates.filter { normalize(it.first) == normalize(raw) }
-        val matchingPeople = (exactCandidates.ifEmpty { candidates })
+        val ranked = contacts
             .groupBy { normalize(it.first) }
-        val selected = matchingPeople.values.singleOrNull()?.firstOrNull()
+            .mapNotNull { (_, rows) ->
+                val score = scoreContact(rows.first().first)
+                if (score == Int.MAX_VALUE) null else Triple(score, rows.first(), rows.first().first)
+            }
+            .sortedBy { it.first }
+
+        val bestScore = ranked.firstOrNull()?.first
+        val bestMatches = if (bestScore == null) emptyList() else ranked.filter { it.first == bestScore }
+        val selected = bestMatches.singleOrNull()?.second
         if (selected == null) {
             pendingContact = null
             awaitingConfirmation = false
+            awaitingCallApproval = false
             transcriptView?.text = "Söylediğiniz: $raw"
-            say("Hanife Teyzem, söylediğiniz isim $raw rehberde bulunamadı. Tekrar aramak istediğiniz ismi söyleyin.") {
+            say("Hanife Teyzem, söylediğiniz isme uygun kişiyi bulamadım. Lütfen ismi tekrar söyleyin.") {
                 waitingForName = true
                 startOfflineListening()
             }
@@ -390,8 +412,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
 
         pendingContact = selected
         awaitingConfirmation = true
-        transcriptView?.text = "Söylediğiniz: $raw"
-        say("Hanife Teyzem, ${selected.first} dediniz. Aramak için onay veriyor musunuz?") {
+        awaitingCallApproval = false
+        transcriptView?.text = "Duyduğum: $raw\\nBulduğum kişi: ${selected.first}"
+        say("Hanife Teyzem, aramak istediğin kişi ${selected.first}, bu kişi mi?") {
             waitingForName = true
             startOfflineListening()
         }
@@ -406,12 +429,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
         if (no) {
             pendingContact = null
             awaitingConfirmation = false
+            awaitingCallApproval = false
             waitingForName = false
             assistantRunning = false
             speechService?.stop()
             speechService = null
-            transcriptView?.text = "Arama iptal edildi."
-            say("Peki Hanife Teyzem, arama iptal edildi.")
+            transcriptView?.text = "İşlem iptal edildi."
+            say("Peki Hanife Teyzem, işlem iptal edildi.")
             return
         }
         if (yes) {
@@ -420,12 +444,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
                 askAgain()
                 return
             }
-            callContact(contact)
+            if (awaitingConfirmation && !awaitingCallApproval) {
+                // İlk evet yalnızca bulunan kişi kimliğini onaylar.
+                awaitingConfirmation = false
+                awaitingCallApproval = true
+                transcriptView?.text = "Kişi doğrulandı: ${contact.first}"
+                say("Tamam Hanife Teyzem. ${contact.first} kişisini aramamı onaylıyor musun?") {
+                    waitingForName = true
+                    startOfflineListening()
+                }
+                return
+            }
+            if (awaitingCallApproval) {
+                awaitingCallApproval = false
+                callContact(contact)
+                return
+            }
+            askAgain()
             return
         }
 
-        transcriptView?.text = "Söylediğiniz: $raw\n\nLütfen evet veya hayır deyin."
-        say("Lütfen evet ya da hayır deyin. Aramamı onaylıyor musunuz?") {
+        transcriptView?.text = "Söylediğiniz: $raw\\n\\nLütfen evet veya hayır deyin."
+        say("Lütfen evet ya da hayır deyin.") {
             waitingForName = true
             startOfflineListening()
         }
@@ -434,6 +474,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
     private fun callContact(contact: Pair<String, String>) {
         pendingContact = null
         awaitingConfirmation = false
+        awaitingCallApproval = false
         callActive = true
         assistantRunning = false
         transcriptView?.text = "Şu anda ${contact.first} aranıyor."
@@ -525,6 +566,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
         assistantRunning = false
         waitingForName = false
         awaitingConfirmation = false
+        awaitingCallApproval = false
         pendingContact = null
         speechService?.stop()
         speechService = null
