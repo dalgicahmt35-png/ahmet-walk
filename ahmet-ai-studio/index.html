@@ -78,6 +78,14 @@
         </div>
         <div class="quality-note"><span>✦</span><div><strong>Kalite öncelikli üretim</strong><p>Önce kısa bir deneme ile yüz veya geometri tutarlılığını kontrol edeceğiz.</p></div></div>
         <button class="generate-button" id="generateButton"><span>✦</span> 5 saniyelik videoyu üret <b>→</b></button>
+        <div class="local-create">
+          <div class="local-create-title"><span>📱</span><div><strong>Telefonunda video oluştur</strong><small>Harici sunucu veya üyelik gerekmez</small></div></div>
+          <label class="field-label" for="motionStyle">KAMERA HAREKETİ</label>
+          <select id="motionStyle"><option value="zoom">Yavaş yakınlaşma</option><option value="pan">Soldan sağa kaydırma</option><option value="cinematic">Sinematik yaklaşma ve kaydırma</option><option value="zoomout">Yavaş uzaklaşma</option></select>
+          <button class="local-generate-button" id="localGenerateButton" type="button">Fotoğrafımdan hareketli video oluştur</button>
+          <p class="local-note">Bu sürüm fotoğrafa kamera hareketi ekler; fotoğraftaki kişi veya nesneyi fiziksel olarak canlandırmaz. Video WebM olarak kaydedilir.</p>
+          <div class="local-progress" id="localProgress" hidden><div class="local-progress-bar" id="localProgressBar"></div><span id="localProgressText">Video hazırlanıyor…</span></div>
+        </div>
         <p class="prototype-note" id="engineNotice">Video üretimi için API sunucusu, ComfyUI ve seçilen moda ait model workflow dosyası bağlı olmalıdır.</p>
       </section>
 
