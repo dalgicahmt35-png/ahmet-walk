@@ -20,6 +20,7 @@ import android.widget.*
 import android.graphics.Color
 import android.view.Gravity
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -29,6 +30,7 @@ import org.maplibre.android.MapLibre
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.location.modes.CameraMode
@@ -141,9 +143,14 @@ class MainActivity : Activity() {
                 updateRouteLine()
             }
 
+            map.uiSettings.isZoomGesturesEnabled = true
+            map.uiSettings.isScrollGesturesEnabled = true
+            map.uiSettings.isRotateGesturesEnabled = false
+            map.uiSettings.isTiltGesturesEnabled = false
+
             map.cameraPosition = CameraPosition.Builder()
                 .target(LatLng(41.0082, 28.9784))
-                .zoom(11.0)
+                .zoom(14.5)
                 .build()
         }
 
@@ -203,14 +210,91 @@ class MainActivity : Activity() {
 
         val mapCard = makeCard()
         mapCard.addView(TextView(this).apply {
-            text = "CANLI ROTA"
+            text = "CANLI ROTA  •  Haritayı tek parmakla kaydır"
             textSize = 12f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(Color.rgb(70, 90, 78))
             setPadding(0, 0, 0, dp(7))
         })
-        mapCard.addView(mapView, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(190)
+
+        // Harita alanı: büyük dokunma hedefleri ve kolay yakınlaştırma.
+        val mapFrame = FrameLayout(this)
+        mapFrame.addView(mapView, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(250)
+        ))
+
+        val mapControls = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(5), dp(5), dp(5), dp(5))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.argb(225, 255, 255, 255))
+                cornerRadius = dp(12).toFloat()
+            }
+        }
+
+        fun addMapControl(label: String, description: String, action: () -> Unit) {
+            val control = TextView(this).apply {
+                text = label
+                contentDescription = description
+                textSize = 25f
+                gravity = Gravity.CENTER
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(Color.rgb(25, 85, 58))
+                setBackground(android.graphics.drawable.GradientDrawable().apply {
+                    setColor(Color.WHITE)
+                    cornerRadius = dp(9).toFloat()
+                    setStroke(dp(1), Color.rgb(220, 230, 223))
+                })
+                setOnClickListener { action() }
+            }
+            mapControls.addView(control, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+                bottomMargin = dp(5)
+            })
+        }
+
+        addMapControl("+", "Haritayı büyüt", {
+            mapLibreMap?.let { map ->
+                map.animateCamera(CameraUpdateFactory.zoomTo(
+                    (map.cameraPosition.zoom + 1f).coerceAtMost(20f)
+                ))
+            }
+        })
+        addMapControl("−", "Haritayı küçült", {
+            mapLibreMap?.let { map ->
+                map.animateCamera(CameraUpdateFactory.zoomTo(
+                    (map.cameraPosition.zoom - 1f).coerceAtLeast(3f)
+                ))
+            }
+        })
+        addMapControl("◎", "Konumuma dön", {
+            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+                checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                statusText.text = "Konum izni verilirse bulunduğun yere dönebilirim."
+            } else {
+                LocationServices.getFusedLocationProviderClient(this)
+                    .getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, CancellationTokenSource().token)
+                    .addOnSuccessListener { location ->
+                        if (location != null) {
+                            mapLibreMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(
+                                LatLng(location.latitude, location.longitude), 16f
+                            ))
+                        } else {
+                            statusText.text = "Konum alınamadı. GPS'i açıp tekrar dene."
+                        }
+                    }
+            }
+        })
+
+        mapFrame.addView(mapControls, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.END or Gravity.TOP
+        ).apply {
+            topMargin = dp(10)
+            marginEnd = dp(10)
+        })
+        mapCard.addView(mapFrame, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(250)
         ))
         layout.addView(mapCard, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -604,7 +688,8 @@ class MainActivity : Activity() {
 
             component.isLocationComponentEnabled = true
             component.renderMode = RenderMode.NORMAL
-            component.cameraMode = CameraMode.TRACKING
+            // Kullanıcı haritayı parmağıyla kaydırınca kamera otomatik geri sıçramasın.
+            component.cameraMode = CameraMode.NONE
 
         } catch (e: Exception) {
             statusText.text = "Konum hatası: ${e.message}"
