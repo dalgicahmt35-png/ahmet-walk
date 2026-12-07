@@ -1096,12 +1096,11 @@ class MainActivity : Activity() {
                 "Sokak adları harita servisinden alınamadı. GPS rotası haritada kayıtlı; internet bağlantısıyla tekrar denenebilir."
             } else {
                 buildString {
-                    append("Geçilen güzergâh (GPS noktalarından tahmini):")
+                    append("GEÇİLEN GÜZERGÂH")
                     streetNames.forEachIndexed { index, name ->
-                        append("\\n")
-                        append(if (index == 0) "1. Başlangıç: " else "${index + 1}. Sonra ")
+                        append("\n")
+                        append("${index + 1}. ")
                         append(name)
-                        if (index > 0) append(" üzerinden devam edildi.")
                     }
                 }
             }
