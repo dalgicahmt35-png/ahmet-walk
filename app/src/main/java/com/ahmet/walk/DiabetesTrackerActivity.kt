@@ -23,6 +23,9 @@ import java.util.Locale
 
 class DiabetesTrackerActivity : Activity() {
     private val periods = listOf("Sabah", "Öğle", "Akşam", "Gece")
+    private val manualFields = listOf("fasting", "units", "postmeal")
+    private val manualLabels = listOf("Açlık şekeri", "İnsülin", "Tokluk şekeri")
+    private val manualInputs = mutableMapOf<String, EditText>()
     private lateinit var recordsBox: LinearLayout
     private lateinit var periodSpinner: Spinner
     private lateinit var glucoseInput: EditText
@@ -45,56 +48,88 @@ class DiabetesTrackerActivity : Activity() {
     private fun buildScreen() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(20))
+            setPadding(dp(12), dp(16), dp(12), dp(20))
             setBackgroundColor(Color.rgb(241, 246, 243))
         }
         root.addView(TextView(this).apply {
             text = "DİYABET TAKİBİ"
-            textSize = 23f
+            textSize = 22f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.rgb(22, 105, 65))
         })
         root.addView(TextView(this).apply {
-            text = "Günlük kan şekeri ve insülin kayıt defteri"
-            textSize = 13f
+            text = "Ölçüm değerlerini ilgili öğün ve alana elle gir."
+            textSize = 12f
             setTextColor(Color.DKGRAY)
-            setPadding(0, dp(4), 0, dp(12))
+            setPadding(0, dp(5), 0, dp(12))
         })
 
-        val form = card()
-        form.addView(sectionTitle("YENİ ÖLÇÜM / İNSÜLİN KAYDI"))
-        selectedDateButton = Button(this).apply {
-            isAllCaps = false
-            setOnClickListener { showRecordDatePicker() }
+        val table = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(6), dp(8), dp(6), dp(8))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), Color.LTGRAY)
+            }
         }
-        updateSelectedDateButton()
-        addField(form, "Kayıt tarihi (geçmiş tarih seçebilirsin)", selectedDateButton)
-        periodSpinner = spinner(periods)
-        addField(form, "Öğün", periodSpinner)
-        glucoseInput = edit("Örn. 125")
-        glucoseInput.inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-        addField(form, "İğne öncesi kan şekeri (mg/dL)", glucoseInput)
-        mealStateSpinner = spinner(listOf("Açlık ölçümü", "Tokluk ölçümü"))
-        addField(form, "Ölçüm durumu", mealStateSpinner)
-        insulinTypeInput = edit("Örn. hızlı etkili / uzun etkili")
-        addField(form, "İnsülin türü / adı", insulinTypeInput)
-        unitsInput = edit("Doktorun belirlediği ünite")
-        unitsInput.inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-        addField(form, "Uygulanan insülin (ünite)", unitsInput)
-        noteInput = edit("İsteğe bağlı not")
-        addField(form, "Not", noteInput)
-        form.addView(Button(this).apply {
-            text = "Kaydı Günlüğe Ekle"
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        header.addView(TextView(this).apply {
+            text = "ÖĞÜN"; textSize = 10f; gravity = android.view.Gravity.CENTER
+            setTypeface(null, Typeface.BOLD)
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        manualLabels.forEach { heading ->
+            header.addView(TextView(this).apply {
+                text = heading; textSize = 10f; gravity = android.view.Gravity.CENTER
+                setTypeface(null, Typeface.BOLD); setTextColor(Color.rgb(35, 75, 55))
+            }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        }
+        table.addView(header)
+
+        periods.forEach { meal ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(0, dp(4), 0, dp(4))
+            }
+            row.addView(TextView(this).apply {
+                text = meal; textSize = 11f; gravity = android.view.Gravity.CENTER
+                setTypeface(null, Typeface.BOLD); setTextColor(Color.rgb(22, 105, 65))
+            }, LinearLayout.LayoutParams(dp(48), dp(90)))
+            manualFields.forEachIndexed { index, field ->
+                val cell = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = android.view.Gravity.CENTER
+                    setPadding(dp(2), 0, dp(2), 0)
+                }
+                val input = EditText(this).apply {
+                    hint = "Değer"
+                    textSize = 14f
+                    gravity = android.view.Gravity.CENTER
+                    maxLines = 1
+                    inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                    setPadding(dp(2), dp(4), dp(2), dp(4))
+                    contentDescription = "$meal ${manualLabels[index]} değeri"
+                }
+                manualInputs["$meal|$field"] = input
+                cell.addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
+                row.addView(cell, LinearLayout.LayoutParams(0, dp(80), 1f))
+            }
+            table.addView(row)
+            table.addView(View(this).apply { setBackgroundColor(Color.rgb(232, 238, 233)) },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
+        }
+        root.addView(table)
+
+        root.addView(Button(this).apply {
+            text = "Elle girilen değerleri kaydet"
             isAllCaps = false
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.rgb(22, 105, 65))
-            setOnClickListener { saveRecord() }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)).apply {
-            topMargin = dp(10)
-        })
-        root.addView(form)
+            setOnClickListener { saveManualValues() }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)).apply { topMargin = dp(10) })
 
-        form.addView(Button(this).apply {
+        root.addView(Button(this).apply {
             text = "🎙 İstediğim zaman sesli kayıt yap"
             isAllCaps = false
             setTextColor(Color.WHITE)
@@ -104,13 +139,11 @@ class DiabetesTrackerActivity : Activity() {
 
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(Button(this).apply {
-            text = "PDF oluştur ve paylaş"
-            isAllCaps = false
+            text = "PDF oluştur ve paylaş"; isAllCaps = false
             setOnClickListener { sharePdf() }
         }, LinearLayout.LayoutParams(0, dp(50), 1f).apply { rightMargin = dp(5) })
         actions.addView(Button(this).apply {
-            text = "Geri dön"
-            isAllCaps = false
+            text = "Geri dön"; isAllCaps = false
             setOnClickListener { finish() }
         }, LinearLayout.LayoutParams(0, dp(50), 1f).apply { leftMargin = dp(5) })
         root.addView(actions)
@@ -118,10 +151,8 @@ class DiabetesTrackerActivity : Activity() {
         val history = card()
         history.addView(sectionTitle("GEÇMİŞ KAYITLAR"))
         history.addView(TextView(this).apply {
-            text = "Tüm kayıtlar tarih sırasıyla saklanır. Kayıtlar yalnızca bu telefonda tutulur."
-            textSize = 11f
-            setTextColor(Color.GRAY)
-            setPadding(0, 0, 0, dp(8))
+            text = "Elle ve sesli kayıtların geçmişi burada görüntülenir."
+            textSize = 11f; setTextColor(Color.GRAY); setPadding(0, 0, 0, dp(8))
         })
         recordsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         history.addView(recordsBox)
@@ -129,9 +160,83 @@ class DiabetesTrackerActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(12) })
 
-        val scroll = ScrollView(this)
-        scroll.addView(root)
-        setContentView(scroll)
+        setContentView(ScrollView(this).apply { addView(root) })
+        loadManualTodayValues()
+    }
+
+    private fun saveManualValues() {
+        val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
+        val all = readRecords()
+        val now = System.currentTimeMillis()
+        val dayStart = Calendar.getInstance().apply {
+            timeInMillis = now
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        var saved = 0
+        for (meal in periods) {
+            var target: JSONObject? = null
+            for (i in 0 until all.length()) {
+                val item = all.optJSONObject(i) ?: continue
+                val date = item.optLong("date")
+                if (date >= dayStart && date < dayStart + 86400000L && item.optString("period") == meal) {
+                    target = item
+                    break
+                }
+            }
+            for (field in manualFields) {
+                val raw = manualInputs["$meal|$field"]?.text?.toString()?.trim().orEmpty()
+                if (raw.isBlank()) continue
+                val value = raw.replace(',', '.').toDoubleOrNull() ?: continue
+                val valid = if (field == "units") value in 0.0..300.0 else value in 20.0..800.0
+                if (!valid) continue
+                if (target == null) {
+                    target = JSONObject().apply {
+                        put("id", now); put("date", now); put("period", meal)
+                        put("glucose", 0.0); put("glucose_fasting", 0.0); put("glucose_postmeal", 0.0)
+                        put("units", 0.0); put("glucose_unit", "mg/dL")
+                        put("insulin_type", "Elle kayıt"); put("source", "manual_cells")
+                    }
+                    all.put(target)
+                }
+                target.put("id", now)
+                target.put("date", now)
+                target.put("source", "manual_cells")
+                when (field) {
+                    "fasting" -> { target.put("glucose", value); target.put("glucose_fasting", value); target.put("meal_state", "Açlık ölçümü") }
+                    "postmeal" -> target.put("glucose_postmeal", value)
+                    "units" -> target.put("units", value)
+                }
+                saved++
+            }
+        }
+        prefs.edit().putString("diabetes_records", all.toString()).commit()
+        refreshRecords()
+        Toast.makeText(this, if (saved > 0) "$saved alan kaydedildi." else "Kaydedilecek geçerli değer yok.", Toast.LENGTH_LONG).show()
+    }
+
+    private fun loadManualTodayValues() {
+        val all = readRecords()
+        val now = System.currentTimeMillis()
+        val dayStart = Calendar.getInstance().apply {
+            timeInMillis = now
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        for (i in 0 until all.length()) {
+            val r = all.optJSONObject(i) ?: continue
+            val date = r.optLong("date")
+            if (date < dayStart || date >= dayStart + 86400000L) continue
+            val meal = r.optString("period")
+            if (meal !in periods) continue
+            val fasting = r.optDouble("glucose_fasting", -1.0).takeIf { it > 0 }
+                ?: r.optDouble("glucose", 0.0).takeIf { it > 0 && r.optString("meal_state").contains("Açlık") }
+            val postmeal = r.optDouble("glucose_postmeal", -1.0).takeIf { it > 0 }
+                ?: r.optDouble("glucose", 0.0).takeIf { it > 0 && r.optString("meal_state").contains("Tokluk") }
+            fasting?.let { manualInputs["$meal|fasting"]?.setText(if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()) }
+            postmeal?.let { manualInputs["$meal|postmeal"]?.setText(if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()) }
+            r.optDouble("units", 0.0).takeIf { it > 0 }?.let { manualInputs["$meal|units"]?.setText(if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()) }
+        }
     }
 
     private fun saveRecord() {
