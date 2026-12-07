@@ -9,6 +9,7 @@ import android.graphics.pdf.PdfDocument
 import android.os.Bundle
 import android.content.Intent
 import android.graphics.Color
+import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import androidx.core.content.FileProvider
