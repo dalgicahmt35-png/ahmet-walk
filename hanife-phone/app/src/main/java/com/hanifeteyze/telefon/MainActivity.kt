@@ -210,7 +210,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
         val phrases = linkedSetOf<String>()
         if (awaitingConfirmation || awaitingCallApproval) {
             // Her iki onay aşamasında da yalnızca evet/hayır komutlarını dinle.
-            phrases.addAll(listOf("evet", "hayır", "hayir", "tamam", "olur", "onay", "iptal", "istemiyorum", "vazgeç"))
+            phrases.addAll(listOf(
+                "evet", "evet tamam", "evet olur", "tamam", "olur",
+                "onay", "onay veriyorum", "onayliyorum", "onaylıyorum",
+                "evet onay veriyorum", "evet onayliyorum", "evet onaylıyorum",
+                "hayır", "hayir", "iptal", "istemiyorum", "vazgeç"
+            ))
         } else {
             phrases.add("[unk]")
             phrases.addAll(listOf("kızım", "oğlum", "amca", "teyze", "annem", "babam"))
@@ -324,7 +329,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
         speechService?.stop()
         speechService = null
         transcriptView?.text = "Söylediğiniz: $text"
-        if (awaitingConfirmation) {
+        if (awaitingConfirmation || awaitingCallApproval) {
+            // Hem kişi doğrulamasını hem arama iznini onay/hayır akışına gönder.
             handleConfirmation(text)
         } else {
             pendingContact = null
