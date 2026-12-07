@@ -45,7 +45,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         setContentView(root)
         tts = TextToSpeech(this, this)
         if (needed.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) begin() else requestPermissions(needed, 71)
-        watchCalls()
     }
 
     override fun onInit(result: Int) {
@@ -96,7 +95,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun handleName(raw: String) {
-        val spoken = normalize(raw.replace(Regex("(?i)\\\\b(ara|arar misin|telefon et|beni ara|aramak istiyorum)\\\\b"), " "))
+        val spoken = normalize(raw.replace(Regex("(?i)\\b(ara|arar misin|telefon et|beni ara|aramak istiyorum)\\b"), " "))
         if (spoken.isBlank()) { askAgain(); return }
         val candidates = readContacts().filter { normalize(it.first).contains(spoken) || spoken.contains(normalize(it.first)) }
         val exact = candidates.firstOrNull { normalize(it.first) == spoken }
@@ -160,7 +159,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 71) {
-            if (needed.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) begin()
+            if (needed.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) { watchCalls(); begin() }
             else { status.text = "İlk kurulumda gerekli izinler verilmelidir."; Toast.makeText(this, "Mikrofon, rehber ve arama izinlerini kabul edin.", Toast.LENGTH_LONG).show() }
         }
     }
