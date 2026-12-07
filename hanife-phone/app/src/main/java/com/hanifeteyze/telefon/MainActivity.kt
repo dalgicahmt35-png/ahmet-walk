@@ -7,29 +7,42 @@ import android.content.pm.PackageManager
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
-import android.os.Build
 import android.provider.ContactsContract
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.telephony.PhoneStateListener
 import android.telephony.TelephonyManager
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import org.json.JSONObject
+import org.vosk.Model
+import org.vosk.Recognizer
+import org.vosk.android.RecognitionListener
+import org.vosk.android.SpeechService
+import org.vosk.android.StorageService
 import java.text.Normalizer
 import java.util.Locale
 
-class MainActivity : Activity(), TextToSpeech.OnInitListener {
-    private var speech: SpeechRecognizer? = null
+class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListener {
+    private var model: Model? = null
+    private var speechService: SpeechService? = null
     private var tts: TextToSpeech? = null
+    private var transcriptView: TextView? = null
+    private var statusView: TextView? = null
     private var callActive = false
     private var previousCallState = TelephonyManager.CALL_STATE_IDLE
-    private var offlineRecognition = false
-    private var fallbackActive = false
-    private val needed = arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE)
+    private var waitingForName = false
+    private var modelReady = false
+    private var assistantRunning = false
+    private val needed = arrayOf(
+        Manifest.permission.RECORD_AUDIO,
+        Manifest.permission.READ_CONTACTS,
+        Manifest.permission.CALL_PHONE,
+        Manifest.permission.READ_PHONE_STATE
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,6 +55,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(12, 12, 12, 12)
             setBackgroundColor(0xFFF4F7FB.toInt())
         }
+        val transcript = TextView(this).apply {
+            text = "Konuşmanız burada görünecek."
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(0xFF173B68.toInt())
+            setPadding(12, 16, 12, 16)
+            setBackground(roundBackground(0xFFFFFFFF.toInt()))
+        }
+        transcriptView = transcript
+        root.addView(transcript, LinearLayout.LayoutParams(-1, 0, 0.7f).apply { bottomMargin = 8 })
+
+        val status = TextView(this).apply {
+            text = "Hazır"
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setTextColor(0xFF40536A.toInt())
+            setPadding(8, 4, 8, 8)
+        }
+        statusView = status
+        root.addView(status, LinearLayout.LayoutParams(-1, 0, 0.25f))
+
         val green = Button(this).apply {
             text = "ARAMA EKRANI"
             textSize = 30f
@@ -62,11 +96,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(red, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 8 })
         setContentView(root)
 
-        // Uygulama açıldığında yalnızca hazır bekler; sesli asistan kendiliğinden konuşmaz.
         tts = TextToSpeech(this, this)
-
-        // Gerekli izinleri uygulama ilk açıldığında tek seferde iste.
         requestInitialPermissions()
+    }
+
+    private fun roundBackground(color: Int) = GradientDrawable().apply {
+        cornerRadius = 24f
+        setColor(color)
+        setStroke(2, 0xFFD7E1EC.toInt())
     }
 
     private fun circleBackground(color: Int) = GradientDrawable().apply {
@@ -78,8 +115,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onInit(result: Int) {
         if (result == TextToSpeech.SUCCESS) {
             val turkish = Locale("tr", "TR")
-            tts?.setLanguage(turkish)
-            // Prefer a voice installed on the phone; never select a network-only TTS voice.
+            tts?.language = turkish
             val localVoice = tts?.voices?.firstOrNull {
                 it.locale.language == "tr" && !it.isNetworkConnectionRequired
             }
@@ -90,174 +126,197 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun requestInitialPermissions() {
         if (needed.any { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }) {
             requestPermissions(needed, 71)
+        } else {
+            loadOfflineModel()
+            watchCalls()
         }
+    }
+
+    private fun loadOfflineModel() {
+        if (modelReady) return
+        setStatus("Çevrimdışı Türkçe ses modeli hazırlanıyor…")
+        StorageService.unpack(
+            this,
+            "model-tr",
+            "model-tr",
+            { unpacked ->
+                model = unpacked
+                modelReady = true
+                setStatus("Hazır. Yeşil düğmeye basabilirsiniz.")
+            },
+            { error ->
+                setStatus("Çevrimdışı ses modeli açılamadı: ${error.message}")
+                Toast.makeText(this, "Türkçe ses modeli yüklenemedi.", Toast.LENGTH_LONG).show()
+            }
+        )
     }
 
     private fun startSearch() {
         if (needed.any { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }) {
-            Toast.makeText(this, "Uygulamanın çalışması için ilk açılışta istenen izinleri kabul edin.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Lütfen istenen izinleri kabul edin.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!modelReady || model == null) {
+            loadOfflineModel()
+            setStatus("Türkçe çevrimdışı ses modeli hazırlanıyor. Biraz bekleyin.")
             return
         }
         watchCalls()
-        beginListeningFlow()
+        assistantRunning = true
+        waitingForName = true
+        transcriptView?.text = "Sizi dinlemeye hazırlanıyorum…"
+        say("Hanife Teyzem, kimi aramak istersin?") {
+            startOfflineListening()
+        }
     }
 
     private fun say(message: String, then: (() -> Unit)? = null) {
-        tts?.language = Locale("tr", "TR")
-        val id = "hanife_" + System.nanoTime()
-        tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, id)
-        if (then != null) {
-            val estimatedSpeechTime = 1500L + message.length * 65L
-            window.decorView.postDelayed({ if (!isFinishing) then() }, estimatedSpeechTime)
-        }
-    }
-
-    private fun beginListeningFlow() {
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            launchFallbackRecognition()
+        val engine = tts
+        if (engine == null) {
+            then?.invoke()
             return
         }
-        // Android 12+ cihazlarda doğrudan cihaz içi tanımayı seç.
-        // Daha eski cihazlarda çevrimdışı tanımayı tercih et; dil paketi yüklü olmalı.
-        offlineRecognition = Build.VERSION.SDK_INT >= 31 &&
-            SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
-        if (speech == null) {
-            speech = if (offlineRecognition && Build.VERSION.SDK_INT >= 31) {
-                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
-            } else {
-                SpeechRecognizer.createSpeechRecognizer(this)
-            }.apply {
-            setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {}
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
-                override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() {}
-                override fun onError(error: Int) {
-                    if (callActive || isFinishing) return
-                    if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
-                        window.decorView.postDelayed({ listen() }, 700)
-                    } else if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
-                        Toast.makeText(this@MainActivity, "Mikrofon izni gerekli.", Toast.LENGTH_LONG).show()
-                    } else {
-                        // Xiaomi/MIUI cihazlarda servis oturumu başarısız olursa Android/Google konuşma ekranına geç.
-                        launchFallbackRecognition()
-                    }
+        engine.language = Locale("tr", "TR")
+        val id = "hanife_" + System.nanoTime()
+        if (then != null) {
+            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {}
+                override fun onDone(utteranceId: String?) {
+                    if (utteranceId == id) runOnUiThread { if (!isFinishing) then() }
                 }
-                override fun onResults(results: Bundle?) {
-                    handleName(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty())
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    if (utteranceId == id) runOnUiThread { if (!isFinishing) then() }
                 }
-                override fun onPartialResults(partialResults: Bundle?) {}
-                override fun onEvent(eventType: Int, params: Bundle?) {}
             })
         }
-        }
-        askForName()
+        engine.speak(message, TextToSpeech.QUEUE_FLUSH, null, id)
+        setStatus(message)
     }
 
-    private fun launchFallbackRecognition() {
-        if (fallbackActive || callActive || isFinishing) return
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "tr-TR")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Aramak istediğiniz kişinin adını söyleyin")
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-        }
+    private fun startOfflineListening() {
+        if (!assistantRunning || isFinishing || callActive) return
         try {
-            fallbackActive = true
-            startActivityForResult(intent, 72)
-        } catch (_: Exception) {
-            fallbackActive = false
-            say("Bu telefonda sesli arama hizmeti açılamadı. Google uygulamasının sesli arama özelliğini kontrol etmek gerekiyor.")
+            speechService?.stop()
+            speechService = null
+            val recognizer = Recognizer(model, 16000.0f)
+            speechService = SpeechService(recognizer, 16000.0f).also {
+                it.startListening(this)
+            }
+            setStatus("Dinliyorum… İnternet bağlantısı kullanılmıyor.")
+        } catch (error: Exception) {
+            setStatus("Ses tanıma başlatılamadı: ${error.message}")
+            say("Hanife Teyzem, şu anda sesini alamıyorum. Lütfen tekrar deneyelim.") {
+                startOfflineListening()
+            }
         }
     }
 
-    @Deprecated("Deprecated in Android API")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 72) {
-            fallbackActive = false
-            if (resultCode == RESULT_OK) {
-                val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-                handleName(spoken)
-            } else {
+    override fun onPartialResult(hypothesis: String?) {
+        val text = extractText(hypothesis)
+        if (text.isNotBlank()) runOnUiThread {
+            transcriptView?.text = "Duyduğum: $text"
+            setStatus("Sizi dinliyorum…")
+        }
+    }
+
+    override fun onResult(hypothesis: String?) {
+        val text = extractText(hypothesis)
+        if (text.isBlank() || !waitingForName) return
+        runOnUiThread {
+            transcriptView?.text = "Söylediğiniz: $text"
+            waitingForName = false
+            speechService?.stop()
+            speechService = null
+            handleName(text)
+        }
+    }
+
+    override fun onFinalResult(hypothesis: String?) {
+        val text = extractText(hypothesis)
+        if (text.isNotBlank()) runOnUiThread {
+            transcriptView?.text = "Söylediğiniz: $text"
+            if (waitingForName) {
+                waitingForName = false
+                handleName(text)
+            }
+        }
+    }
+
+    override fun onError(exception: Exception?) {
+        runOnUiThread {
+            if (assistantRunning && waitingForName && !callActive) {
+                setStatus("Ses tanıma hatası: ${exception?.message ?: "Bilinmeyen hata"}")
                 askAgain()
             }
         }
     }
 
-    private fun askForName() {
-        if (callActive || isFinishing) return
-        say("Hanife Teyzem, kimi aramak istersin?") {
-            window.decorView.postDelayed({ listen() }, 3000L)
+    override fun onTimeout() {
+        runOnUiThread {
+            if (assistantRunning && waitingForName && !callActive) askAgain()
         }
     }
 
-    private fun listen() {
-        if (isFinishing || callActive || needed.any { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }) return
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "tr-TR")
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
-            // Eski Android sürümlerinde sağlayıcıdan çevrimdışı tanımayı tercih etmesini ister.
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L)
+    private fun extractText(json: String?): String {
+        if (json.isNullOrBlank()) return ""
+        return try {
+            JSONObject(json).optString("text").trim()
+        } catch (_: Exception) {
+            ""
         }
-        try { speech?.startListening(intent) } catch (_: Exception) { askAgain() }
     }
 
     private fun askAgain() {
-        if (!callActive && !isFinishing) {
-            say("Hanife Teyzem, seni anlayamadım. Tekrar eder misin lütfen.") {
-                window.decorView.postDelayed({ listen() }, 3000L)
-            }
+        if (!assistantRunning || callActive || isFinishing) return
+        waitingForName = true
+        say("Hanife Teyzem, anlayamadım. Kimi aramak istersin?") {
+            startOfflineListening()
         }
     }
 
     private fun handleName(raw: String) {
-        // "Ahmet oğlumu ara", "Hasan oğlumu arar mısın?" gibi doğal ifadelerden
-        // akrabalık ve komut kelimelerini çıkar; rehberdeki kişi adını eşleştir.
         val ignoredWords = setOf(
             "ara", "arar", "misin", "musun", "telefon", "et", "beni", "aramak",
-            "istiyorum", "lutfen", "oglum", "oglum", "oglumu", "kizim", "kizimi",
-            "kizimi", "annem", "annemi", "babam", "babami", "esim", "esimi",
-            "teyzem", "teyzemi", "amcam", "amcami", "kardesim", "kardesimi",
-            "abim", "abimi", "ablami", "ablam", "dayim", "dayimi", "halam", "halami"
+            "istiyorum", "lutfen", "oglum", "oglumu", "kizim", "kizimi", "annem",
+            "annemi", "babam", "babami", "esim", "esimi", "teyzem", "teyzemi",
+            "amcam", "amcami", "kardesim", "kardesimi", "abim", "abimi", "ablami",
+            "ablam", "dayim", "dayimi", "halam", "halami"
         )
         val words = normalize(raw).split(" ").filter { it.isNotBlank() && it !in ignoredWords }
-        val spoken = words.joinToString(" ")
-        if (spoken.isBlank()) { askAgain(); return }
+        if (words.isEmpty()) { askAgain(); return }
 
-        val candidates = readContacts().filter { contactEntry ->
-            val contactWords = normalize(contactEntry.first).split(" ").filter { it.isNotBlank() }
+        val candidates = readContacts().filter { contact ->
+            val contactWords = normalize(contact.first).split(" ").filter { it.isNotBlank() }
             val nameInSpeech = contactWords.isNotEmpty() &&
-                spoken.split(" ").windowed(contactWords.size, 1, partialWindows = false)
-                    .any { it == contactWords }
-            val speechIsPartOfName = words.isNotEmpty() &&
-                contactWords.windowed(words.size, 1, partialWindows = false).any { it == words }
+                words.windowed(contactWords.size, 1, partialWindows = false).any { it == contactWords }
+            val speechIsPartOfName = contactWords.windowed(words.size, 1, partialWindows = false)
+                .any { it == words }
             nameInSpeech || speechIsPartOfName
         }
         val selected = candidates.distinctBy { normalize(it.first) to it.second }.singleOrNull()
-        if (selected == null) { askAgain(); return }
+        if (selected == null) {
+            setStatus("Rehberde tek bir kişi eşleştirilemedi.")
+            say("Hanife Teyzem, söylediğiniz kişiyi rehberde bulamadım. Bir daha söyler misin?") {
+                askAgain()
+            }
+            return
+        }
 
         callActive = true
-        speech?.stopListening()
-        say("Hanife Teyzem, ${selected.first} aranıyor.") {
+        assistantRunning = false
+        transcriptView?.text = "Söylediğiniz: $raw\n\nŞu anda ${selected.first} aranıyor."
+        say("Şu anda ${selected.first} aranıyor.") {
             try {
                 if (checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
                     startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(selected.second))))
                 } else {
                     callActive = false
-                    askAgain()
+                    setStatus("Arama izni verilmedi.")
                 }
             } catch (_: Exception) {
                 callActive = false
-                askAgain()
+                setStatus("Arama başlatılamadı.")
             }
         }
     }
@@ -269,12 +328,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
             arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER),
             null, null, null
-        )?.use { c ->
-            val nameCol = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
-            val phoneCol = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-            while (c.moveToNext()) {
-                val name = c.getString(nameCol).orEmpty()
-                val phone = c.getString(phoneCol).orEmpty()
+        )?.use { cursor ->
+            val nameCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+            val phoneCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+            while (cursor.moveToNext()) {
+                val name = cursor.getString(nameCol).orEmpty()
+                val phone = cursor.getString(phoneCol).orEmpty()
                 if (name.isNotBlank() && phone.isNotBlank()) result.add(name to phone)
             }
         }
@@ -291,15 +350,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .replace(Regex("\\s+"), " ").trim()
     }
 
+    private fun setStatus(message: String) {
+        statusView?.text = message
+    }
+
     @Suppress("DEPRECATION")
     private fun watchCalls() {
         val manager = getSystemService(TELEPHONY_SERVICE) as TelephonyManager
         if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) {
             manager.listen(object : PhoneStateListener() {
                 override fun onCallStateChanged(state: Int, phoneNumber: String?) {
-                    if (callActive && previousCallState != TelephonyManager.CALL_STATE_IDLE && state == TelephonyManager.CALL_STATE_IDLE) {
+                    if (callActive && previousCallState != TelephonyManager.CALL_STATE_IDLE &&
+                        state == TelephonyManager.CALL_STATE_IDLE) {
                         callActive = false
-                        // Görüşme bittikten sonra bilgi verir; otomatik dinlemeyi yeniden başlatmaz.
+                        setStatus("Görüşme sona erdi.")
                         say("Hanife Teyzem, görüşmeniz bitti. Uygulamayı kırmızı düğmeden kapatabilirsiniz.")
                     }
                     if (state == TelephonyManager.CALL_STATE_OFFHOOK) callActive = true
@@ -310,19 +374,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun stopAssistant() {
-        speech?.destroy()
-        speech = null
+        assistantRunning = false
+        waitingForName = false
+        speechService?.stop()
+        speechService = null
         tts?.stop()
         tts?.shutdown()
         tts = null
+        model?.close()
+        model = null
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 71) {
             if (needed.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) {
+                loadOfflineModel()
                 watchCalls()
-                Toast.makeText(this, "Kurulum tamamlandı. Yeşil düğmeye basarak arama yapabilirsiniz.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Kurulum tamamlandı. Yeşil düğmeye basabilirsiniz.", Toast.LENGTH_LONG).show()
             } else {
                 Toast.makeText(this, "İzinler eksik. Uygulamanın çalışması için izinleri kabul edin.", Toast.LENGTH_LONG).show()
             }
