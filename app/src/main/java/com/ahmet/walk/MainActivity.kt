@@ -1411,12 +1411,7 @@ class MainActivity : Activity() {
         if (minute == 60) {
             assistantQuestionQueue.add("Hüseyin, şu anda kendini nasıl hissediyorsun? Baş dönmesi, titreme, terleme veya halsizlik var mı?")
         } else if (minute == 0) {
-            assistantQuestionQueue.addAll(listOf(
-                "Hüseyin, yürüyüşe başlamadan önce bu sabah kan şekerin kaç çıktı?",
-                "Sabah kaç ünite insülin yaptın?",
-                "Yanında hurma, kesme şeker veya meyve suyu gibi şekerli bir yiyecek ya da içecek var mı?",
-                "Kendini şu anda nasıl hissediyorsun?"
-            ))
+            assistantQuestionQueue.add("Hüseyin amca, yanında hurma, kesme şeker veya meyve suyu gibi şekerli bir yiyecek var mı?")
         } else {
             assistantQuestionQueue.addAll(listOf(
                 "Hüseyin, şu anda kendini nasıl hissediyorsun? Baş dönmesi, titreme, terleme veya halsizlik var mı?",
@@ -1470,6 +1465,42 @@ class MainActivity : Activity() {
         }
 
         statusText.text = "Hüseyin'in yanıtı alındı."
+
+        // Yürüyüş öncesi hızlı şeker kontrolü: yoksa iki dakika sonra tekrar sor.
+        if (assistantCurrentQuestion.contains("yanında hurma", ignoreCase = true)) {
+            val negative = listOf("hayır", "yok", "almadım", "yanımda değil", "bulunmuyor")
+                .any { normalized.contains(it) }
+            val positive = listOf("evet", "var", "aldım", "yanımda", "çantamda", "cebimde", "tamam")
+                .any { normalized.contains(it) }
+
+            if (negative) {
+                assistantQuestionQueue.clear()
+                val reminder = "Hüseyin amca, yanında hızlı etkili şekerli bir yiyecek olmadan yürüyüşe devam etmene müsade edemem. Lütfen hurma, kesme şeker veya meyve suyu al. İki dakika sonra tekrar soracağım."
+                statusText.text = "Şekerli yiyecek bekleniyor. İki dakika sonra tekrar sorulacak."
+                if (speechReady) textToSpeech?.speak(reminder, TextToSpeech.QUEUE_FLUSH, null, "sugar-reminder")
+                assistantHandler.postDelayed({
+                    if (voiceAssistantActive && isWalking) {
+                        assistantQuestionQueue.add("Hüseyin amca, şimdi yanına şekerli bir yiyecek aldın mı?")
+                        askNextAssistantQuestion()
+                    }
+                }, 120000L)
+                return
+            }
+
+            if (positive) {
+                assistantQuestionQueue.clear()
+                val farewell = "Tamam Hüseyin amca, hayırlı yürüyüşler. Allah'a emanet ol. Gecikme durumunda oğluna haber ver ki seni merak etmesinler."
+                statusText.text = "Şeker kontrolü tamamlandı. Hayırlı yürüyüşler!"
+                if (speechReady) textToSpeech?.speak(farewell, TextToSpeech.QUEUE_FLUSH, null, "walk-farewell")
+                return
+            }
+
+            assistantQuestionQueue.add(0, assistantCurrentQuestion)
+            statusText.text = "Yanıt net anlaşılamadı; şekerli yiyecek kontrolü tekrar sorulacak."
+            assistantHandler.postDelayed({ askNextAssistantQuestion() }, 800)
+            return
+        }
+
         val emergencyWords = listOf(
             "kötü hissediyorum", "kendimi kötü", "iyi hissetmiyorum", "iyi değilim", "çok kötüyüm",
             "başım dönüyor", "baş dönmesi", "bayıl", "fenalaştım", "çok halsiz", "titriyorum",
@@ -1871,7 +1902,7 @@ class MainActivity : Activity() {
             lastAnnouncedHundredMeters = 0
             updateManualWalkButtons()
 
-            speak("Yürüyüş başlatıldı. İyi yürüyüşler!")
+            speak("Hüseyin amca, yürüyüş öncesi güvenlik kontrolünü yapalım.")
             startVoiceAssistant()
             statusText.text = "GPS takip başladı!"
             handler.removeCallbacks(updater)
