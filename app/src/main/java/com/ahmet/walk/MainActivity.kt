@@ -1645,22 +1645,31 @@ class MainActivity : Activity() {
                 setPadding(0, dp(8), 0, dp(4))
             })
             val callButton = Button(this).apply {
-                text = if (index == 0) "📞 1. kişiyi ara" else "📞 2. kişiyi ara"
+                text = if (index == 0) "☎  1. kişiyi ara" else "☎  2. kişiyi ara"
+                textSize = 18f
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                setBackgroundColor(Color.rgb(25, 118, 210))
+                minHeight = dp(64)
                 setOnClickListener {
                     if (index == 0) openFirstEmergencyCall() else openDialer(phone)
                 }
             }
             panel.addView(callButton, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(50)
-            ).apply { bottomMargin = dp(5) })
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(66)
+            ).apply { bottomMargin = dp(8) })
         }
         val whatsappBothButton = Button(this).apply {
-            text = "🟢 WhatsApp ile Ahmet’e konum gönder"
+            text = "🟢  WhatsApp ile konum gönder"
+            textSize = 18f
             isAllCaps = false
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.rgb(37, 211, 102))
+            minHeight = dp(66)
             setOnClickListener { openWhatsAppToPrimary(message) }
         }
         panel.addView(whatsappBothButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(68)
         ).apply { topMargin = dp(8) })
         AlertDialog.Builder(this)
             .setTitle("🚨 ACİL DURUM")
