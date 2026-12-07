@@ -80,10 +80,14 @@ class AutoWalkReceiver : BroadcastReceiver() {
             return
         }
         try {
-            context.getSharedPreferences("AhmetWalk", Context.MODE_PRIVATE).edit().putBoolean("auto_walk_active", true).apply()
+            context.getSharedPreferences("AhmetWalk", Context.MODE_PRIVATE).edit()
+                .putBoolean("auto_walk_active", true)
+                .putBoolean("walk_service_active", true)
+                .apply()
             val service = Intent(context, LocationTrackingService::class.java).putExtra("auto_tracking", true)
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(service) else context.startService(service)
         } catch (_: Exception) {
+            context.getSharedPreferences("AhmetWalk", Context.MODE_PRIVATE).edit().putBoolean("walk_service_active", false).apply()
             notify(context, "Otomatik takip başlatılamadı", "Telefonun pil veya arka plan kısıtlamalarını kontrol et.")
         }
     }
