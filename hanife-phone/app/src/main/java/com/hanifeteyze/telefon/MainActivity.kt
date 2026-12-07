@@ -208,7 +208,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
 
     private fun buildSpeechGrammar(): String {
         val phrases = linkedSetOf<String>()
-        if (awaitingConfirmation) {
+        if (awaitingConfirmation || awaitingCallApproval) {
+            // Her iki onay aşamasında da yalnızca evet/hayır komutlarını dinle.
             phrases.addAll(listOf("evet", "hayır", "hayir", "tamam", "olur", "onay", "iptal", "istemiyorum", "vazgeç"))
         } else {
             phrases.add("[unk]")
@@ -356,32 +357,42 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener, RecognitionListene
         if (variants.isEmpty()) { askAgain(); return }
 
         val contacts = readContacts()
-        // Rehberdeki her ismi söylenen kelimelerle puanla.
-        // Bir harflik ekleme/silme/değiştirme hatalarını da kabul et;
-        // en yakın tek kişi varsa önce kişiyi teyit et, doğrudan arama yapma.
+        // Rehberdeki isimleri konuşma tanımanın küçük yazım hatalarına karşı puanla.
+        // Aynı söylenen kelime iki ayrı isim kelimesini eşleştiremez.
         fun wordDistance(a: String, b: String): Int {
             if (a == b) return 0
-            if (a.length < 4 || b.length < 4) return Int.MAX_VALUE
-            return editDistance(a, b)
+            val limit = when {
+                minOf(a.length, b.length) >= 7 -> 2
+                minOf(a.length, b.length) >= 4 -> 1
+                else -> return Int.MAX_VALUE
+            }
+            val distance = editDistance(a, b)
+            return if (distance <= limit) distance else Int.MAX_VALUE
         }
         fun scoreContact(contactName: String): Int {
             val nameWords = normalize(contactName).split(" ").filter { it.isNotBlank() }
             if (nameWords.isEmpty()) return Int.MAX_VALUE
             var best = Int.MAX_VALUE
-            for (words in variants) {
+            for (spokenWords in variants) {
+                val used = mutableSetOf<Int>()
                 var total = 0
                 var matched = 0
                 for (nameWord in nameWords) {
-                    val distances = words.map { wordDistance(nameWord, it) }.filter { it <= 1 }
-                    if (distances.isNotEmpty()) {
-                        total += distances.minOrNull()!!
+                    val candidate = spokenWords.indices
+                        .filter { it !in used }
+                        .map { index -> Triple(wordDistance(nameWord, spokenWords[index]), index, spokenWords[index]) }
+                        .filter { it.first != Int.MAX_VALUE }
+                        .minByOrNull { it.first }
+                    if (candidate != null) {
+                        total += candidate.first
+                        used.add(candidate.second)
                         matched++
                     }
                 }
-                // Tam adın tüm kelimeleri eşleşirse en yüksek öncelik.
                 if (matched == nameWords.size) total -= 2
                 if (matched > 0) {
-                    val score = total + (nameWords.size - matched) * 3
+                    // Eksik isim kelimeleri ve fazladan duyulan kelimeler puanı düşürür.
+                    val score = total + (nameWords.size - matched) * 4 + (spokenWords.size - used.size)
                     if (score < best) best = score
                 }
             }
