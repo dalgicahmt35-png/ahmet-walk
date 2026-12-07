@@ -894,38 +894,55 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(10), dp(18), dp(8))
         }
         panel.addView(TextView(this).apply {
-            text = "$reason\n\nÖnce ilk kişiyi ara; ulaşamazsan ikinci kişiyi ara. WhatsApp mesajını iki kişiye ayrı ayrı göndermelisin."
+            text = "$reason\n\nAcil durumda Ahmet'i veya Hasan'ı arayabilir, konumunu WhatsApp üzerinden ikisine sırayla gönderebilirsin."
             textSize = 15f
             setTextColor(Color.DKGRAY)
             setPadding(0, 0, 0, dp(12))
         })
+        val contactNames = listOf("Ahmet'i ara", "Hasan'ı ara")
         assistantPhones.forEachIndexed { index, phone ->
-            val contactTitle = if (index == 0) "1. ACİL KİŞİ" else "2. ACİL KİŞİ"
-            panel.addView(TextView(this).apply {
-                text = "$contactTitle  $phone"
-                textSize = 14f
-                setTypeface(null, android.graphics.Typeface.BOLD)
-                setTextColor(Color.rgb(35, 75, 55))
-                setPadding(0, dp(8), 0, dp(4))
-            })
             val callButton = Button(this).apply {
-                text = if (index == 0) "📞 1. kişiyi ara" else "📞 2. kişiyi ara"
+                text = contactNames[index]
+                isAllCaps = false
+                textSize = 18f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(Color.WHITE)
+                compoundDrawablePadding = dp(12)
+                setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.sym_action_call, 0, 0, 0)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(Color.rgb(190, 35, 35))
+                    cornerRadius = dp(14).toFloat()
+                }
                 setOnClickListener {
                     if (index == 0) openFirstEmergencyCall() else openDialer(phone)
                 }
             }
             panel.addView(callButton, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(50)
-            ).apply { bottomMargin = dp(5) })
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(66)
+            ).apply { bottomMargin = dp(9) })
         }
         val whatsappBothButton = Button(this).apply {
-            text = "🟢 WhatsApp ile iki kişiye konum gönder"
+            text = "Ahmet'e ve Hasan'a konum gönder"
             isAllCaps = false
+            textSize = 17f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            compoundDrawablePadding = dp(10)
+            try {
+                val whatsappIcon = packageManager.getApplicationIcon("com.whatsapp")
+                setCompoundDrawablesWithIntrinsicBounds(whatsappIcon, null, null, null)
+            } catch (_: Exception) {
+                setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_menu_share, 0, 0, 0)
+            }
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(28, 145, 75))
+                cornerRadius = dp(14).toFloat()
+            }
             setOnClickListener { openWhatsAppToBoth(message) }
         }
         panel.addView(whatsappBothButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
-        ).apply { topMargin = dp(8) })
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(70)
+        ).apply { topMargin = dp(5) })
         AlertDialog.Builder(this)
             .setTitle("🚨 ACİL DURUM")
             .setView(panel)
