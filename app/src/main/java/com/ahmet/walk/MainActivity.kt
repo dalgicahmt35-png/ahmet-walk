@@ -3,6 +3,7 @@ package com.ahmet.walk
 
 import android.Manifest
 import android.app.Activity
+import android.app.Dialog
 import android.location.Geocoder
 import android.location.Location
 import android.os.Bundle
@@ -335,6 +336,73 @@ class MainActivity : Activity() {
             topMargin = dp(10)
             marginEnd = dp(10)
         })
+
+        // Haritaya dokununca veya tam ekran simgesine basınca haritayı tam ekran aç.
+        fun openFullscreenMap() {
+            if (mapView.parent !== mapFrame) return
+            val dialog = Dialog(this)
+            val fullscreenFrame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+            val closeButton = TextView(this).apply {
+                text = "✕  KAPAT"
+                textSize = 15f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(Color.argb(220, 25, 45, 35))
+                    cornerRadius = dp(12).toFloat()
+                }
+                setOnClickListener { dialog.dismiss() }
+            }
+            (mapView.parent as? ViewGroup)?.removeView(mapView)
+            (mapControls.parent as? ViewGroup)?.removeView(mapControls)
+            fullscreenFrame.addView(mapView, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+            fullscreenFrame.addView(mapControls, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.END or Gravity.TOP
+            ).apply { topMargin = dp(64); marginEnd = dp(12) })
+            fullscreenFrame.addView(closeButton, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(48), Gravity.START or Gravity.TOP
+            ).apply { topMargin = dp(12); marginStart = dp(12) })
+            dialog.setContentView(fullscreenFrame)
+            dialog.setOnDismissListener {
+                (mapView.parent as? ViewGroup)?.removeView(mapView)
+                (mapControls.parent as? ViewGroup)?.removeView(mapControls)
+                mapFrame.addView(mapView, FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(250)
+                ))
+                mapFrame.addView(mapControls, FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.END or Gravity.TOP
+                ).apply { topMargin = dp(10); marginEnd = dp(10) })
+            }
+            dialog.show()
+            dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.BLACK))
+            dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            dialog.window?.setFlags(
+                android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN,
+                android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
+            )
+        }
+        mapView.setOnClickListener { openFullscreenMap() }
+        val expandMapButton = TextView(this).apply {
+            text = "⛶"
+            contentDescription = "Haritayı tam ekran aç"
+            textSize = 25f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.argb(220, 25, 45, 35))
+                cornerRadius = dp(10).toFloat()
+            }
+            setOnClickListener { openFullscreenMap() }
+        }
+        mapFrame.addView(expandMapButton, FrameLayout.LayoutParams(
+            dp(48), dp(48), Gravity.START or Gravity.TOP
+        ).apply { topMargin = dp(10); marginStart = dp(10) })
         mapCard.addView(mapFrame, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(250)
         ))
