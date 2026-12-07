@@ -142,17 +142,33 @@ class ComfyUIClient:
                 history = response.json()
             item = history.get(prompt_id)
             if not item:
-                return {"status": "running"}
+                # ComfyUI keeps queued/running prompts outside /history. Check
+                # its live queue before deciding whether a job has disappeared.
+                async with httpx.AsyncClient(timeout=10.0) as client:
+                    queue_response = await client.get(f"{self.base_url}/queue")
+                    queue_response.raise_for_status()
+                    queue_data = queue_response.json()
+                running = queue_data.get("queue_running", [])
+                pending = queue_data.get("queue_pending", [])
+                if any(str(entry[1]) == prompt_id for entry in running if isinstance(entry, (list, tuple)) and len(entry) > 1):
+                    return {"status": "running"}
+                if any(str(entry[1]) == prompt_id for entry in pending if isinstance(entry, (list, tuple)) and len(entry) > 1):
+                    return {"status": "queued"}
+                return {
+                    "status": "failed",
+                    "error": "ComfyUI işi geçmişte veya etkin kuyrukta bulunamadı; oturum kapanmış ya da iş hata ile sonlanmış olabilir.",
+                }
             status_data = item.get("status", {})
             status_text = str(status_data.get("status_str", "")).lower()
             if status_data.get("completed") is False and status_text in {"error", "failed"}:
-                return {"status": "failed"}
+                messages = status_data.get("messages", [])
+                return {"status": "failed", "error": str(messages)[-1200:] if messages else "ComfyUI üretim hatası."}
             outputs = item.get("outputs", {})
             video = self._find_video(outputs)
             if video:
                 return {"status": "completed", "video": video}
             if status_text in {"error", "failed"}:
-                return {"status": "failed"}
+                return {"status": "failed", "error": "ComfyUI üretimi hata ile sonlandırdı."}
             return {"status": "running"}
         except httpx.HTTPError as exc:
             raise RuntimeError(f"ComfyUI iş durumu okunamadı: {exc}") from exc
