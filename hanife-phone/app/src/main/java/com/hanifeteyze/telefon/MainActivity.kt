@@ -28,6 +28,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var callActive = false
     private var previousCallState = TelephonyManager.CALL_STATE_IDLE
     private var offlineRecognition = false
+    private var fallbackActive = false
     private val needed = arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -113,7 +114,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun beginListeningFlow() {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            say("Bu telefonda ses tanıma hizmeti bulunamadı. Türkçe ses tanıma paketini yüklemek gerekiyor.")
+            launchFallbackRecognition()
             return
         }
         // Android 12+ cihazlarda doğrudan cihaz içi tanımayı seç.
@@ -139,7 +140,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     } else if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
                         Toast.makeText(this@MainActivity, "Mikrofon izni gerekli.", Toast.LENGTH_LONG).show()
                     } else {
-                        askAgain()
+                        // Xiaomi/MIUI cihazlarda servis oturumu başarısız olursa Android/Google konuşma ekranına geç.
+                        launchFallbackRecognition()
                     }
                 }
                 override fun onResults(results: Bundle?) {
@@ -151,6 +153,39 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         }
         askForName()
+    }
+
+    private fun launchFallbackRecognition() {
+        if (fallbackActive || callActive || isFinishing) return
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "tr-TR")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Aramak istediğiniz kişinin adını söyleyin")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        }
+        try {
+            fallbackActive = true
+            startActivityForResult(intent, 72)
+        } catch (_: Exception) {
+            fallbackActive = false
+            say("Bu telefonda sesli arama hizmeti açılamadı. Google uygulamasının sesli arama özelliğini kontrol etmek gerekiyor.")
+        }
+    }
+
+    @Deprecated("Deprecated in Android API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 72) {
+            fallbackActive = false
+            if (resultCode == RESULT_OK) {
+                val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+                handleName(spoken)
+            } else {
+                askAgain()
+            }
+        }
     }
 
     private fun askForName() {
