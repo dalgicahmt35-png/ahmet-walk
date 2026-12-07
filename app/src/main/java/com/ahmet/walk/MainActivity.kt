@@ -62,10 +62,10 @@ class MainActivity : Activity() {
     private lateinit var queryStartButton: TextView
     private lateinit var queryEndButton: TextView
     private val queryCalendar = Calendar.getInstance()
-    private var queryStartHour = 7
-    private var queryStartMinute = 5
-    private var queryEndHour = 7
-    private var queryEndMinute = 45
+    private var queryStartHour = 6
+    private var queryStartMinute = 0
+    private var queryEndHour = 22
+    private var queryEndMinute = 0
     private var displayedRouteSessionDate: Long = -1L
     private var exactAlarmPromptShown = false
 
@@ -525,7 +525,7 @@ class MainActivity : Activity() {
 
         val queryCard = makeCard()
         queryCard.addView(TextView(this).apply {
-            text = "SAAT ARALIĞINA GÖRE ROTA SORGULA"
+            text = "KAYITLI ROTAYI TARİH VE SAAT ARALIĞINA GÖRE GÖSTER"
             textSize = 13f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(Color.rgb(22, 105, 65))
@@ -613,7 +613,7 @@ class MainActivity : Activity() {
             setOnClickListener { showRouteForSelectedRange() }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(9) })
         queryCard.addView(TextView(this).apply {
-            text = "Örnek: 07.05–07.45 veya 13.00–16.15. GPS noktaları cihazda saklanır."
+            text = "06.00–22.00 arasında kaydedilen rotalar içinden istediğin başlangıç ve bitiş saatini seç. Örneğin 07.15–09.40. Saatler sabit değildir."
             textSize = 11f
             setTextColor(Color.GRAY)
             setPadding(0, dp(5), 0, 0)
@@ -734,6 +734,12 @@ class MainActivity : Activity() {
             set(Calendar.MINUTE, queryEndMinute)
             set(Calendar.SECOND, 59)
             set(Calendar.MILLISECOND, 999)
+        }
+        val startMinuteOfDay = queryStartHour * 60 + queryStartMinute
+        val endMinuteOfDay = queryEndHour * 60 + queryEndMinute
+        if (startMinuteOfDay < 6 * 60 || endMinuteOfDay > 22 * 60) {
+            statusText.text = "Rota sorgusu 06.00–22.00 kayıt saatleri içinde olmalı."
+            return
         }
         if (end.timeInMillis <= start.timeInMillis) {
             statusText.text = "Bitiş saati başlangıç saatinden sonra olmalı."
