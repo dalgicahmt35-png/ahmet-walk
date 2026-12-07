@@ -843,13 +843,8 @@ class MainActivity : Activity() {
         }
         history.put(session)
 
-        // Keep the 30 most recent walks.
-        val trimmed = JSONArray()
-        val first = (history.length() - 30).coerceAtLeast(0)
-        for (i in first until history.length()) {
-            trimmed.put(history.getJSONObject(i))
-        }
-        prefs.edit().putString("walk_history", trimmed.toString()).apply()
+        // Geçmişteki hiçbir yürüyüşü otomatik olarak silme.
+        prefs.edit().putString("walk_history", history.toString()).commit()
         return sessionDate
     }
 
@@ -871,8 +866,8 @@ class MainActivity : Activity() {
         }
 
         val dateFormat = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("tr", "TR"))
-        val firstVisibleHistory = (history.length() - 4).coerceAtLeast(0)
-        for (i in history.length() - 1 downTo firstVisibleHistory) {
+        // Tüm geçmiş kayıtları göster; en yeni yürüyüş en üstte.
+        for (i in history.length() - 1 downTo 0) {
             val session = history.optJSONObject(i) ?: continue
             val date = dateFormat.format(Date(session.optLong("date")))
             val distance = session.optDouble("distance_km", 0.0)
@@ -1709,10 +1704,8 @@ class MainActivity : Activity() {
         }
         val history = try { JSONArray(prefs.getString("walk_history", "[]")) } catch (_: Exception) { JSONArray() }
         history.put(session)
-        val trimmed = JSONArray()
-        val first = (history.length() - 30).coerceAtLeast(0)
-        for (i in first until history.length()) trimmed.put(history.getJSONObject(i))
-        prefs.edit().putString("walk_history", trimmed.toString()).commit()
+        // Her manuel yürüyüşü geçmişte kalıcı olarak tut.
+        prefs.edit().putString("walk_history", history.toString()).commit()
 
         isSavedRouteSelected = points.length() >= 2
         if (points.length() >= 2) {
