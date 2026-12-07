@@ -643,11 +643,13 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
         if (inTrackingWindow && !prefs.getBoolean("walk_service_active", false)) {
             try {
+                // Mark the launch immediately so onResume cannot start a duplicate service.
+                prefs.edit().putBoolean("auto_walk_active", true).putBoolean("walk_service_active", true).apply()
                 val serviceIntent = Intent(this, LocationTrackingService::class.java).putExtra("auto_tracking", true)
                 if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)
-                prefs.edit().putBoolean("auto_walk_active", true).apply()
                 statusText.text = "Otomatik GPS kaydı aktif. 22.30'da kendiliğinden duracak."
             } catch (e: Exception) {
+                prefs.edit().putBoolean("walk_service_active", false).apply()
                 statusText.text = "GPS otomatik başlatılamadı: ${e.message}"
             }
         } else if (prefs.getBoolean("walk_service_active", false)) {
