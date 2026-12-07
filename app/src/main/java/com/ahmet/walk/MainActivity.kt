@@ -340,7 +340,7 @@ class MainActivity : Activity() {
             setPadding(0, dp(12), 0, dp(5))
         })
         routeStepsText = TextView(this).apply {
-            text = "Yürüyüş tamamlandığında geçilen sokaklar burada sırasıyla listelenecek."
+            text = "GPS koordinatları internet olmadan kaydedilir. Harita görüntüsü ve sokak adları için çevrimdışı harita verisi gerekir."
             textSize = 13f
             setTextColor(Color.rgb(55, 65, 58))
             setPadding(dp(10), dp(9), dp(10), dp(9))
@@ -896,6 +896,10 @@ class MainActivity : Activity() {
                 drawRoutePoints(points, true)
                 displayedRouteSessionDate = latest.optLong("date", -1L)
                 showSavedStreetSummary(latest)
+                val savedSummary = latest.optString("route_streets", "")
+                if (savedSummary.isBlank() || savedSummary.contains("internet bağlantısıyla", ignoreCase = true)) {
+                    analyzeStreetRoute(latest.optLong("date", -1L), points)
+                }
             }
         } catch (_: Exception) {}
     }
@@ -910,6 +914,10 @@ class MainActivity : Activity() {
             drawRoutePoints(points, true)
             displayedRouteSessionDate = session.optLong("date", -1L)
             showSavedStreetSummary(session)
+            val savedSummary = session.optString("route_streets", "")
+            if (savedSummary.isBlank() || savedSummary.contains("internet bağlantısıyla", ignoreCase = true)) {
+                analyzeStreetRoute(session.optLong("date", -1L), points)
+            }
             statusText.text = "Seçtiğin yürüyüşün rotası haritada gösteriliyor."
         } catch (_: Exception) {
             statusText.text = "Bu yürüyüşün rotası açılamadı."
