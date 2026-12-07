@@ -481,13 +481,13 @@ class MainActivity : Activity() {
         })
         manualStartButton = Button(this).apply {
             text = "▶  YÜRÜYÜŞÜ BAŞLAT"
-            textSize = 19f
+            textSize = 21f
             isAllCaps = false
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(Color.WHITE)
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.rgb(25, 155, 75))
-                cornerRadius = dp(14).toFloat()
+                setColor(Color.rgb(22, 145, 65))
+                cornerRadius = dp(16).toFloat()
             }
             setOnClickListener { beginManualWalk() }
         }
@@ -498,13 +498,13 @@ class MainActivity : Activity() {
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(Color.WHITE)
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.rgb(205, 45, 45))
-                cornerRadius = dp(14).toFloat()
+                setColor(Color.rgb(211, 47, 47))
+                cornerRadius = dp(16).toFloat()
             }
             setOnClickListener { stopManualWalk() }
         }
         manualWalkCard.addView(manualStartButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(76)
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(92)
         ).apply { bottomMargin = dp(8) })
         manualWalkCard.addView(manualStopButton, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(76)
