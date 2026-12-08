@@ -242,11 +242,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         try { service?.cancel(); service?.shutdown() } catch (_: Exception) {}
     }
 
+    private fun findTurkishModelDirectory(): File? {
+        val expected = File(filesDir, modelFolder)
+        if (File(expected, "final.mdl").isFile) return expected
+        return filesDir.walkTopDown().firstOrNull { file ->
+            file.isFile && file.name == "final.mdl" &&
+                file.parentFile?.absolutePath?.contains("vosk-model-small-tr-0.3") == true
+        }?.parentFile
+    }
+
     private fun ensureModelAndStart() {
         if (voskModel != null) { beginNamePrompt(); return }
         if (modelDownloadInProgress) return
-        val directory = File(filesDir, modelFolder)
-        if (File(directory, "final.mdl").exists()) {
+        val directory = findTurkishModelDirectory()
+        if (directory != null) {
             setStatus("Türkçe ses modeli yükleniyor…")
             downloadExecutor.execute {
                 try {
@@ -322,9 +331,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 zipFile.delete()
                 failureStage = "model dosyalarını kontrol etme"
-                if (!File(directory, "final.mdl").exists()) throw java.io.IOException("İndirilen model eksik: ${File(directory, "final.mdl").absolutePath}")
+                val extractedModelDirectory = findTurkishModelDirectory()
+                    ?: throw java.io.IOException("ZIP içinde vosk-model-small-tr-0.3/final.mdl bulunamadı. Arşiv klasör yapısı beklenenden farklı.")
                 failureStage = "Vosk modelini açma"
-                val loaded = Model(directory.absolutePath)
+                val loaded = Model(extractedModelDirectory.absolutePath)
                 mainHandler.post {
                     voskModel = loaded
                     modelDownloadInProgress = false
