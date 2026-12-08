@@ -145,21 +145,24 @@ class OfflineSetupActivity : Activity() {
                 ZipInputStream(zip.inputStream().buffered()).use { zis ->
                     var entry = zis.nextEntry
                     while (entry != null) {
-                        val name = entry.name.substringAfter('/', entry.name)
-                        if (name.isNotBlank()) {
-                            val out = File(temp, name)
-                            if (entry.isDirectory) {
-                                if (!out.exists() && !out.mkdirs()) throw IllegalStateException("Klasör açılamadı: $name")
-                            } else {
-                                out.parentFile?.mkdirs()
-                                FileOutputStream(out).use { stream -> zis.copyTo(stream) }
-                                extractedFiles++
-                                if (extractedFiles % 8 == 0) {
-                                    val filesNow = extractedFiles
-                                    handler.post {
-                                        progress.progress = 99
-                                        status.text = "Model dosyaları açılıyor... ($filesNow dosya)"
-                                    }
+                        // ZIP'in klasör yapısını aynen koru; arşiv bazen kök klasörlü,
+                        // bazen doğrudan am/, conf/ klasörleriyle gelebilir.
+                        val out = File(temp, entry.name)
+                        val rootPath = temp.canonicalPath + File.separator
+                        if (!out.canonicalPath.startsWith(rootPath)) {
+                            throw IllegalStateException("Arşivde güvenli olmayan dosya yolu bulundu.")
+                        }
+                        if (entry.isDirectory) {
+                            if (!out.exists() && !out.mkdirs()) throw IllegalStateException("Klasör açılamadı: ${entry.name}")
+                        } else {
+                            out.parentFile?.mkdirs()
+                            FileOutputStream(out).use { stream -> zis.copyTo(stream) }
+                            extractedFiles++
+                            if (extractedFiles % 8 == 0) {
+                                val filesNow = extractedFiles
+                                handler.post {
+                                    progress.progress = 99
+                                    status.text = "Model dosyaları açılıyor... ($filesNow dosya)"
                                 }
                             }
                         }
@@ -168,12 +171,36 @@ class OfflineSetupActivity : Activity() {
                     }
                 }
 
-                val hasModel = File(temp, "conf/model.conf").exists() || File(temp, "am/final.mdl").exists()
-                if (!hasModel) throw IllegalStateException("Model arşivi açıldı ancak gerekli model dosyaları bulunamadı.")
+                // Gerçek model kökünü, ZIP içindeki klasör seviyesi ne olursa olsun bul.
+                fun findModelRoot(folder: File): File? {
+                    val confMarker = File(folder, "conf/model.conf")
+                    if (confMarker.isFile) return folder
+                    val acousticMarker = File(folder, "am/final.mdl")
+                    if (acousticMarker.isFile) return folder
+                    val children = folder.listFiles() ?: return null
+                    for (child in children) {
+                        if (child.isDirectory) {
+                            val found = findModelRoot(child)
+                            if (found != null) return found
+                        }
+                    }
+                    return null
+                }
+                val modelRoot = findModelRoot(temp)
+                    ?: throw IllegalStateException("ZIP açıldı fakat conf/model.conf veya am/final.mdl dosyası bulunamadı. Açılan dosya sayısı: $extractedFiles")
                 val target = OfflineSpeechEngine.modelDirectory(this)
-                if (target.exists()) target.deleteRecursively()
-                if (!temp.renameTo(target)) throw IllegalStateException("Model dosyaları telefona yerleştirilemedi.")
-                if (!OfflineSpeechEngine.isInstalled(this)) throw IllegalStateException("Model kurulumu doğrulanamadı.")
+                if (target.exists() && !target.deleteRecursively()) {
+                    throw IllegalStateException("Eski model klasörü temizlenemedi.")
+                }
+                if (modelRoot == temp) {
+                    if (!temp.renameTo(target)) throw IllegalStateException("Model dosyaları hedef klasöre taşınamadı.")
+                } else {
+                    if (!modelRoot.renameTo(target)) throw IllegalStateException("Model klasörü hedef konuma taşınamadı.")
+                    temp.deleteRecursively()
+                }
+                if (!OfflineSpeechEngine.isInstalled(this)) {
+                    throw IllegalStateException("Model klasöre taşındı ancak kurulum doğrulaması başarısız.")
+                }
                 zip.delete()
                 handler.post {
                     progress.progress = 100
