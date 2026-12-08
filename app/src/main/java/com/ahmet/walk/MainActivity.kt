@@ -81,8 +81,8 @@ class MainActivity : Activity() {
     private var isWalking = false
     private var startTime = 0L
     private var manualStartTimeMillis = 0L
-    private lateinit var manualStartButton: Button
-    private lateinit var manualStopButton: Button
+    private lateinit var manualStartButton: TextView
+    private lateinit var manualStopButton: TextView
     private var textToSpeech: TextToSpeech? = null
     private var speechReady = false
     private var pendingSpeech: String? = null
@@ -251,17 +251,63 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(175, 35, 35))
             gravity = Gravity.CENTER
         })
-        val emergencyButton = Button(this).apply {
-            text = "🚨  ACİL DURUM — YARDIM İSTE"
-            textSize = 17f
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.rgb(205, 38, 48)); cornerRadius = dp(16).toFloat() }
-            setOnClickListener { showEmergencyDialog("Hüseyin acil yardım istiyor.") }
+        emergencyCard.gravity = Gravity.CENTER_HORIZONTAL
+        val emergencyOuter = FrameLayout(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(Color.rgb(30, 55, 145))
+            }
+            contentDescription = "Acil yardım. İki saniye basılı tut."
         }
-        emergencyCard.addView(emergencyButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(76)
-        ).apply { topMargin = dp(8) })
+        val emergencyButton = TextView(this).apply {
+            text = "🚨\nACİL DURUM\nBasılı Tutun\n(2 sn)"
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setLineSpacing(dp(2).toFloat(), 1f)
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(Color.rgb(220, 35, 48))
+                setStroke(dp(4), Color.WHITE)
+            }
+        }
+        emergencyOuter.addView(emergencyButton, FrameLayout.LayoutParams(
+            dp(158), dp(158), Gravity.CENTER
+        ))
+        var emergencyHoldTriggered = false
+        val emergencyHoldAction = Runnable {
+            emergencyHoldTriggered = true
+            emergencyButton.text = "🚨\nYARDIM\nİSTENİYOR"
+            showEmergencyDialog("Hüseyin acil yardım istiyor.")
+        }
+        emergencyButton.setOnTouchListener { view, event ->
+            when (event.action) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    emergencyHoldTriggered = false
+                    emergencyButton.text = "🚨\nACİL DURUM\nBasılı Tutun\n(2 sn)"
+                    handler.postDelayed(emergencyHoldAction, 2000L)
+                    true
+                }
+                android.view.MotionEvent.ACTION_UP,
+                android.view.MotionEvent.ACTION_CANCEL -> {
+                    handler.removeCallbacks(emergencyHoldAction)
+                    if (!emergencyHoldTriggered) {
+                        emergencyButton.text = "🚨\nACİL DURUM\nBasılı Tutun\n(2 sn)"
+                    }
+                    true
+                }
+                else -> true
+            }
+        }
+        emergencyCard.addView(emergencyOuter, LinearLayout.LayoutParams(
+            dp(174), dp(174)
+        ).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dp(8)
+            bottomMargin = dp(8)
+        })
         emergencyCard.addView(TextView(this).apply {
             text = "📞 Arama için önce 1. numara; ulaşamazsan 2. numara. WhatsApp konumu yalnızca 1. numaraya gönderilir."
             textSize = 11f
@@ -511,36 +557,49 @@ class MainActivity : Activity() {
             setTextColor(Color.DKGRAY)
             setPadding(0, dp(5), 0, dp(8))
         })
-        manualStartButton = Button(this).apply {
-            text = "▶  YÜRÜYÜŞÜ BAŞLAT"
-            textSize = 19f
-            isAllCaps = false
+        manualStartButton = TextView(this).apply {
+            text = "▶  YÜRÜYÜŞÜ BAŞLAT\nManuel Yürüyüş Başlat"
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setLineSpacing(dp(2).toFloat(), 1f)
+            setPadding(dp(6), dp(8), dp(6), dp(8))
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(Color.WHITE)
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.rgb(25, 155, 75))
-                cornerRadius = dp(14).toFloat()
+                setColor(Color.rgb(18, 180, 130))
+                cornerRadius = dp(16).toFloat()
             }
+            isClickable = true
+            isFocusable = true
             setOnClickListener { beginManualWalk() }
         }
-        manualStopButton = Button(this).apply {
-            text = "■  YÜRÜYÜŞÜ BİTİR"
-            textSize = 19f
-            isAllCaps = false
+        manualStopButton = TextView(this).apply {
+            text = "■  YÜRÜYÜŞÜ BİTİR\nYürüyüşü Sonlandır"
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setLineSpacing(dp(2).toFloat(), 1f)
+            setPadding(dp(6), dp(8), dp(6), dp(8))
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(Color.WHITE)
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.rgb(205, 45, 45))
-                cornerRadius = dp(14).toFloat()
+                setColor(Color.rgb(113, 55, 232))
+                cornerRadius = dp(16).toFloat()
             }
+            isClickable = true
+            isFocusable = true
             setOnClickListener { stopManualWalk() }
         }
-        manualWalkCard.addView(manualStartButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(76)
-        ).apply { bottomMargin = dp(8) })
-        manualWalkCard.addView(manualStopButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(76)
-        ))
+        val manualButtonRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        manualButtonRow.addView(manualStartButton, LinearLayout.LayoutParams(
+            0, dp(90), 1f
+        ).apply { marginEnd = dp(8) })
+        manualButtonRow.addView(manualStopButton, LinearLayout.LayoutParams(
+            0, dp(90), 1f
+        ).apply { marginStart = dp(8) })
+        manualWalkCard.addView(manualButtonRow)
         layout.addView(manualWalkCard, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(10) })
