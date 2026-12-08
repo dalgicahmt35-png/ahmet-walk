@@ -52,6 +52,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var transcriptView: TextView? = null
     private var statusView: TextView? = null
+    private var pendingWhatsAppContact: PhoneContact? = null
     private var callActive = false
     private var previousCallState = TelephonyManager.CALL_STATE_IDLE
     private var waitingForName = false
@@ -337,7 +338,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun openWhatsApp(contact: PhoneContact) {
         if (!hasWorkingInternet()) {
-            say("Hanife Teyze, görüntülü arama için internet bağlantısını açmanız gerekiyor.")
+            pendingWhatsAppContact = contact
+            say("Hanife Teyze, internet bağlantısı açılıyor. Mobil veriyi etkinleştirin.")
             try {
                 if (android.os.Build.VERSION.SDK_INT >= 29) {
                     startActivity(Intent(android.provider.Settings.Panel.ACTION_INTERNET_CONNECTIVITY))
@@ -347,9 +349,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } catch (_: Exception) {
                 startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
             }
-            Toast.makeText(this, "İnterneti açtıktan sonra WhatsApp düğmesine tekrar dokunun.", Toast.LENGTH_LONG).show()
             return
         }
+        launchWhatsApp(contact)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val pending = pendingWhatsAppContact
+        if (pending != null && hasWorkingInternet()) {
+            pendingWhatsAppContact = null
+            launchWhatsApp(pending)
+        }
+    }
+
+    private fun launchWhatsApp(contact: PhoneContact) {
         val number = whatsappNumber(contact.phone)
         if (number.isBlank()) {
             Toast.makeText(this, "WhatsApp numarası geçersiz.", Toast.LENGTH_LONG).show()
@@ -360,7 +374,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setPackage("com.whatsapp")
             }
             startActivity(intent)
-            Toast.makeText(this, "WhatsApp sohbeti açıldı. Görüntülü arama için WhatsApp içindeki kamera simgesine dokunun.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "WhatsApp açıldı. Görüntülü arama için kamera simgesine dokunun.", Toast.LENGTH_LONG).show()
         } catch (_: Exception) {
             Toast.makeText(this, "WhatsApp yüklü değil veya bu numara WhatsApp kullanmıyor.", Toast.LENGTH_LONG).show()
         }
