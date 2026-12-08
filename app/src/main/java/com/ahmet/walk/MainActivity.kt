@@ -214,7 +214,7 @@ class MainActivity : Activity() {
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(18))
-            setBackgroundColor(Color.rgb(235, 245, 249))
+            setBackgroundColor(Color.rgb(241, 246, 243))
         }
 
         fun makeCard(): LinearLayout = LinearLayout(this).apply {
@@ -240,7 +240,7 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(22, 105, 65))
         })
         titleBlock.addView(TextView(this).apply {
-            text = "Yürüyüşünü takip et, güvende kal"
+            text = "Çevrimdışı GPS rota takip sistemi"
             textSize = 12f
             setTextColor(Color.GRAY)
         })
@@ -310,6 +310,7 @@ class MainActivity : Activity() {
             setTextColor(Color.GRAY)
             setPadding(0, dp(5), 0, 0)
         })
+        emergencyCard.visibility = android.view.View.GONE
         layout.addView(emergencyCard, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(7) })
@@ -325,7 +326,7 @@ class MainActivity : Activity() {
         layout.addView(statusText)
 
         layout.addView(Button(this).apply {
-            text = "📥 ÇEVRİMDIŞI HARİTA VE SES HAZIRLIĞI"
+            text = "🗺️ ÇEVRİMDIŞI HARİTA AYARLARI"
             isAllCaps = false
             setTypeface(null, android.graphics.Typeface.BOLD)
             setOnClickListener { startActivity(Intent(this@MainActivity, OfflineSetupActivity::class.java)) }
@@ -618,6 +619,7 @@ class MainActivity : Activity() {
             setTextColor(Color.DKGRAY)
             setPadding(0, dp(5), 0, 0)
         })
+        healthCard.visibility = android.view.View.GONE
         layout.addView(healthCard, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(10) })
@@ -658,6 +660,7 @@ class MainActivity : Activity() {
                 startActivity(Intent(this@MainActivity, DiabetesTrackerActivity::class.java))
             }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(6) })
+        diabetesCard.visibility = android.view.View.GONE
         layout.addView(diabetesCard, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(10) })
@@ -680,6 +683,7 @@ class MainActivity : Activity() {
             isAllCaps = false
             setOnClickListener { startActivity(Intent(this@MainActivity, DailyReportActivity::class.java)) }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
+        reportCard.visibility = android.view.View.GONE
         layout.addView(reportCard, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(10) })
