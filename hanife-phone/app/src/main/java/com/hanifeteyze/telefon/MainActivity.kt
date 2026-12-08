@@ -26,13 +26,15 @@ import android.widget.Toast
 import java.util.Locale
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
-    private data class Person(val id: String, val name: String, val phone: String)
+    private data class Person(val id: String, val name: String, val phone: String, val photoUri: String? = null)
     private lateinit var list: LinearLayout
     private var tts: TextToSpeech? = null
     private var pendingVideoCall: Person? = null
     private val prefs by lazy { getSharedPreferences("hanife_contacts", MODE_PRIVATE) }
     private val pickerRequest = 701
     private val permissionRequest = 702
+    private val photoPickerRequest = 703
+    private var pendingPhotoPersonId: String? = null
     private var pendingCall: Person? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -90,7 +92,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val a = org.json.JSONArray(raw)
             MutableList(a.length()) { i ->
                 val o = a.getJSONObject(i)
-                Person(o.getString("id"), o.getString("name"), o.getString("phone"))
+                Person(o.getString("id"), o.getString("name"), o.getString("phone"), o.optString("photoUri").takeIf { it.isNotBlank() })
             }
         } catch (_: Exception) { mutableListOf() }
     }
@@ -98,7 +100,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun savePeople(items: List<Person>) {
         val a = org.json.JSONArray()
         items.take(15).forEach {
-            a.put(org.json.JSONObject().put("id", it.id).put("name", it.name).put("phone", it.phone))
+            a.put(org.json.JSONObject().put("id", it.id).put("name", it.name).put("phone", it.phone).put("photoUri", it.photoUri ?: ""))
         }
         prefs.edit().putString("selected", a.toString()).apply()
     }
@@ -118,6 +120,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == photoPickerRequest && resultCode == RESULT_OK && data?.data != null) {
+            val selectedUri = data.data!!
+            val personId = pendingPhotoPersonId
+            pendingPhotoPersonId = null
+            if (personId != null) {
+                try {
+                    contentResolver.takePersistableUriPermission(selectedUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } catch (_: Exception) {}
+                val updated = people().map { if (it.id == personId) it.copy(photoUri = selectedUri.toString()) else it }
+                savePeople(updated)
+                renderPeople()
+                speak("Fotoğraf eklendi.")
+            }
+            return
+        }
         if (requestCode != pickerRequest || resultCode != RESULT_OK || data?.data == null) return
         val contactUri = data.data!!
         val id = contactUri.lastPathSegment ?: return
@@ -163,16 +180,47 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val photo = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 setImageResource(android.R.drawable.sym_def_app_icon)
+                person.photoUri?.let { saved ->
+                    try { setImageURI(Uri.parse(saved)) } catch (_: Exception) {}
+                }
                 try {
+                    if (person.photoUri == null) {
                     val uri = Uri.withAppendedPath(
                         ContactsContract.Contacts.CONTENT_URI.buildUpon().appendPath(person.id).build(),
                         ContactsContract.Contacts.Photo.CONTENT_DIRECTORY
                     )
                     contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it)?.let(::setImageBitmap) }
+                    }
                 } catch (_: Exception) {}
                 setOnClickListener { speak(person.name) }
+                setOnLongClickListener {
+                    pendingPhotoPersonId = person.id
+                    val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "image/*"
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                    }
+                    startActivityForResult(pick, photoPickerRequest)
+                    true
+                }
             }
             identity.addView(photo, LinearLayout.LayoutParams(dp(92), dp(92)))
+            val photoHint = TextView(this).apply {
+                text = "Fotoğraf için basılı tut"
+                textSize = 10f
+                gravity = Gravity.CENTER
+                setTextColor(Color.DKGRAY)
+                setOnClickListener {
+                    pendingPhotoPersonId = person.id
+                    val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "image/*"
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                    }
+                    startActivityForResult(pick, photoPickerRequest)
+                }
+            }
+            identity.addView(photoHint, LinearLayout.LayoutParams(dp(104), -2))
             val name = TextView(this).apply {
                 text = person.name
                 textSize = 15f
