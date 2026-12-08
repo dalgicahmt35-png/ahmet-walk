@@ -265,6 +265,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         setStatus("Türkçe ses modeli indiriliyor. Yaklaşık 37 MB…")
         downloadExecutor.execute {
             val zipFile = File(cacheDir, "vosk-tr-model.zip")
+            var failureStage = "indirme"
             try {
                 val connection = (URL(modelUrl).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 20000
@@ -290,6 +291,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }
                 connection.disconnect()
+                if (total > 0 && zipFile.length() != total) throw java.io.IOException("Eksik indirme: ${zipFile.length()} / $total bayt")
+                failureStage = "dosya doğrulama"
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                zipFile.inputStream().use { stream ->
+                    val checkBuffer = ByteArray(64 * 1024)
+                    var read: Int
+                    while (stream.read(checkBuffer).also { read = it } != -1) digest.update(checkBuffer, 0, read)
+                }
+                val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
+                if (actualHash != "8c8d07cec1bce31add14967c16891c84152cdf76d391e33c08278119b9ea96e5") throw java.io.IOException("SHA-256 uyuşmadı: $actualHash")
+                mainHandler.post { if (!isFinishing) setStatus("İndirme %100. Model arşivi açılıyor…") }
+                failureStage = "ZIP açma"
                 ZipInputStream(BufferedInputStream(zipFile.inputStream())).use { zip ->
                     var entry = zip.nextEntry
                     while (entry != null) {
@@ -308,7 +321,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }
                 zipFile.delete()
-                if (!File(directory, "final.mdl").exists()) throw java.io.IOException("İndirilen model eksik")
+                failureStage = "model dosyalarını kontrol etme"
+                if (!File(directory, "final.mdl").exists()) throw java.io.IOException("İndirilen model eksik: ${File(directory, "final.mdl").absolutePath}")
+                failureStage = "Vosk modelini açma"
                 val loaded = Model(directory.absolutePath)
                 mainHandler.post {
                     voskModel = loaded
@@ -318,13 +333,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         beginNamePrompt()
                     }
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 zipFile.delete()
                 mainHandler.post {
                     modelDownloadInProgress = false
                     if (!isFinishing) {
-                        setStatus("Model indirilemedi: interneti kontrol edip tekrar deneyin.")
-                        Toast.makeText(this, "Türkçe model indirilemedi. İnternet bağlantısını kontrol edin.", Toast.LENGTH_LONG).show()
+                        val detail = e.message ?: e.javaClass.simpleName
+                        setStatus("Hata ($failureStage): $detail")
+                        Toast.makeText(this, "Model hatası ($failureStage): $detail", Toast.LENGTH_LONG).show()
                     }
                 }
             }
