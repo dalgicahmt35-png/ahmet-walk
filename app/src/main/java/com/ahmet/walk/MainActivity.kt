@@ -14,6 +14,8 @@ import android.speech.tts.TextToSpeech
 import kotlin.math.roundToInt
 import android.content.Intent
 import android.net.Uri
+import androidx.core.content.FileProvider
+import java.io.File
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -65,7 +67,7 @@ class MainActivity : Activity() {
     private val queryCalendar = Calendar.getInstance()
     private var queryStartHour = 6
     private var queryStartMinute = 0
-    private var queryEndHour = 22
+    private var queryEndHour = 17
     private var queryEndMinute = 0
     private var displayedRouteSessionDate: Long = -1L
     // Keep a selected historical/manual route visible instead of replacing it with live daily points.
@@ -533,7 +535,7 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(22, 105, 65))
         })
         automaticTrackingCard.addView(TextView(this).apply {
-            text = "Her gün 06.00–22.00 arasında, uygulama açılmadan da GPS konumları arka planda otomatik kaydedilir. Kayıt başlatma veya bitirme düğmesi yoktur."
+            text = "Her gün 06.00–17.00 arasında GPS rotan otomatik kaydedilir. Kayıtlar telefonda çevrimdışı saklanır."
             textSize = 12f
             setTextColor(Color.DKGRAY)
             setPadding(0, dp(5), 0, 0)
@@ -792,6 +794,18 @@ class MainActivity : Activity() {
             setPadding(0, dp(3), 0, 0)
         }
         historyCard.addView(historyContainer)
+        historyCard.addView(Button(this).apply {
+            text = "✉ GMAIL İLE ROTAYI GÖNDER"
+            isAllCaps = false
+            textSize = 15f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(22, 105, 65))
+                cornerRadius = dp(14).toFloat()
+            }
+            setOnClickListener { exportSelectedDayToGmail() }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(54)).apply { topMargin = dp(12) })
         layout.addView(historyCard, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(10) })
@@ -837,7 +851,7 @@ class MainActivity : Activity() {
                 exactAlarmPromptShown = true
                 AlertDialog.Builder(this)
                     .setTitle("Otomatik saat ayarı")
-                    .setMessage("06.00 ve 22.00 saatlerine daha yakın çalışması için Ahmet Walk uygulamasına 'Alarmlar ve hatırlatıcılar' izni ver. İzin verilmezse Android daha geç çalıştırabilir.")
+                    .setMessage("06.00 ve 17.00 saatlerine daha yakın çalışması için Ahmet Walk uygulamasına 'Alarmlar ve hatırlatıcılar' izni ver. İzin verilmezse Android daha geç çalıştırabilir.")
                     .setPositiveButton("Ayarları aç") { _, _ ->
                         try {
                             startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
@@ -859,7 +873,7 @@ class MainActivity : Activity() {
         val hour = now.get(Calendar.HOUR_OF_DAY)
         val minute = now.get(Calendar.MINUTE)
         val inTrackingWindow = (hour > 6 || (hour == 6 && minute >= 0)) &&
-            (hour < 22 || (hour == 22 && minute < 0))
+            hour < 17
         val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
         if (inTrackingWindow && !prefs.getBoolean("walk_service_active", false)) {
             try {
@@ -867,7 +881,7 @@ class MainActivity : Activity() {
                 prefs.edit().putBoolean("auto_walk_active", true).putBoolean("walk_service_active", true).apply()
                 val serviceIntent = Intent(this, LocationTrackingService::class.java).putExtra("auto_tracking", true)
                 if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)
-                statusText.text = "Otomatik GPS kaydı aktif. 22.30'da kendiliğinden duracak."
+                statusText.text = "Otomatik GPS kaydı aktif. 17.00'de kendiliğinden duracak."
             } catch (e: Exception) {
                 prefs.edit().putBoolean("walk_service_active", false).apply()
                 statusText.text = "GPS otomatik başlatılamadı: ${e.message}"
@@ -875,7 +889,7 @@ class MainActivity : Activity() {
         } else if (prefs.getBoolean("walk_service_active", false)) {
             statusText.text = "GPS arka planda otomatik kayıt yapıyor."
         } else {
-            statusText.text = "Otomatik kayıt her gün 06.00–22.30 arasında çalışır."
+            statusText.text = "Otomatik kayıt her gün 06.00–17.00 arasında çalışır."
         }
     }
 
@@ -896,8 +910,8 @@ class MainActivity : Activity() {
         }
         val startMinuteOfDay = queryStartHour * 60 + queryStartMinute
         val endMinuteOfDay = queryEndHour * 60 + queryEndMinute
-        if (startMinuteOfDay < 6 * 60 || endMinuteOfDay > 22 * 60) {
-            statusText.text = "Rota sorgusu 06.00–22.00 kayıt saatleri içinde olmalı."
+        if (startMinuteOfDay < 6 * 60 || endMinuteOfDay > 17 * 60) {
+            statusText.text = "Rota sorgusu 06.00–17.00 kayıt saatleri içinde olmalı."
             return
         }
         if (end.timeInMillis <= start.timeInMillis) {
@@ -954,7 +968,7 @@ class MainActivity : Activity() {
         }
         if (filtered.length() < 2) {
             isSavedRouteSelected = false
-            statusText.text = "Seçilen saat aralığında yeterli GPS kaydı bulunamadı. 06.00–22.00 arasındaki kayıtları ve seçtiğin tarihi kontrol et."
+            statusText.text = "Seçilen saat aralığında yeterli GPS kaydı bulunamadı. 06.00–17.00 arasındaki kayıtları ve seçtiğin tarihi kontrol et."
             routeStepsText.text = "Bu tarih ve saat aralığında haritada çizilebilecek en az iki GPS noktası bulunamadı."
             return
         }
@@ -1854,6 +1868,77 @@ class MainActivity : Activity() {
             textSize = 14f
             gravity = Gravity.CENTER
             setTextColor(Color.DKGRAY)
+        }
+    }
+
+    private fun exportSelectedDayToGmail() {
+        try {
+            val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
+            val history = try { JSONArray(prefs.getString("walk_history", "[]")) } catch (_: Exception) { JSONArray() }
+            val selectedDay = Calendar.getInstance().apply {
+                timeInMillis = queryCalendar.timeInMillis
+                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            }
+            val nextDay = selectedDay.timeInMillis + 24L * 60L * 60L * 1000L
+            val tracks = StringBuilder()
+            var trackCount = 0
+            fun appendTrack(name: String, points: JSONArray) {
+                if (points.length() < 2) return
+                tracks.append("<trk><name>").append(name).append("</name><trkseg>")
+                for (i in 0 until points.length()) {
+                    val p = points.optJSONObject(i) ?: continue
+                    val lat = p.optDouble("lat", Double.NaN)
+                    val lon = p.optDouble("lon", Double.NaN)
+                    if (!lat.isFinite() || !lon.isFinite()) continue
+                    tracks.append("<trkpt lat=\"").append(lat).append("\" lon=\"").append(lon).append("\">")
+                    val stamp = p.optLong("time", 0L)
+                    if (stamp > 0L) {
+                        val formatter = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
+                        formatter.timeZone = java.util.TimeZone.getTimeZone("UTC")
+                        tracks.append("<time>").append(formatter.format(Date(stamp))).append("</time>")
+                    }
+                    tracks.append("</trkpt>")
+                }
+                tracks.append("</trkseg></trk>")
+                trackCount++
+            }
+            for (i in 0 until history.length()) {
+                val entry = history.optJSONObject(i) ?: continue
+                val date = entry.optLong("date", 0L)
+                if (date < selectedDay.timeInMillis || date >= nextDay) continue
+                val points = try { JSONArray(entry.optString("route_points", "[]")) } catch (_: Exception) { JSONArray() }
+                appendTrack(if (entry.optBoolean("manual", false)) "Manuel yürüyüş" else "Otomatik GPS rotası", points)
+            }
+            val today = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY,0); set(Calendar.MINUTE,0)
+                set(Calendar.SECOND,0); set(Calendar.MILLISECOND,0)
+            }
+            if (selectedDay.timeInMillis == today.timeInMillis && prefs.getBoolean("walk_service_active", false)) {
+                val live = try { JSONArray(prefs.getString("route_points", "[]")) } catch (_: Exception) { JSONArray() }
+                appendTrack("Bugünün canlı GPS rotası", live)
+            }
+            if (trackCount == 0) {
+                Toast.makeText(this, "Seçilen gün için gönderilecek en az iki GPS noktası yok.", Toast.LENGTH_LONG).show()
+                return
+            }
+            val dateText = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(selectedDay.timeInMillis))
+            val gpx = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><gpx version=\"1.1\" creator=\"Ahmet Walk\" xmlns=\"http://www.topografix.com/GPX/1/1\">$tracks</gpx>"
+            val folder = File(cacheDir, "shared_reports").apply { mkdirs() }
+            val file = File(folder, "ahmet-walk-$dateText.gpx")
+            file.writeText(gpx, Charsets.UTF_8)
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "application/gpx+xml"
+                putExtra(Intent.EXTRA_EMAIL, arrayOf("dalgic.ahmt.35@gmail.com"))
+                putExtra(Intent.EXTRA_SUBJECT, "Ahmet Walk rota kaydı - $dateText")
+                putExtra(Intent.EXTRA_TEXT, "$dateText tarihli GPS rota kaydım ektedir.")
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, "Gmail ile rota gönder"))
+        } catch (e: Exception) {
+            Toast.makeText(this, "Rota paylaşımı açılamadı: " + e.message, Toast.LENGTH_LONG).show()
         }
     }
 
