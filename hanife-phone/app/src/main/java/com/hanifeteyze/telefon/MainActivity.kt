@@ -5,6 +5,9 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.GradientDrawable
+import android.graphics.BitmapFactory
+import android.content.ContentUris
+import android.widget.ImageView
 import android.net.Uri
 import android.os.Bundle
 import android.provider.ContactsContract
@@ -35,6 +38,9 @@ import java.text.Normalizer
 import java.util.Locale
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
+    private data class PhoneContact(val id: String, val name: String, val phone: String)
+    private var contactListContainer: LinearLayout? = null
+    private val PICK_CONTACT_REQUEST = 701
     private var speechService: SpeechService? = null
     private var voskModel: Model? = null
     private var listening = false
@@ -65,58 +71,294 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         window.statusBarColor = 0xFF173B68.toInt()
         window.navigationBarColor = 0xFF173B68.toInt()
+        tts = TextToSpeech(this, this)
+        setContentView(buildMainScreen())
+        requestInitialPermissions()
+        // Keep the existing Turkish offline Vosk model setup and audio stack intact.
+        ensureModelAndStart()
+        renderContactList()
+    }
 
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun buildMainScreen(): android.view.View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(12, 12, 12, 12)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
             setBackgroundColor(0xFFF4F7FB.toInt())
         }
-        val transcript = TextView(this).apply {
-            text = "Konuşmanız burada görünecek."
-            textSize = 22f
+        val heading = TextView(this).apply {
+            text = "HANİFE TEYZE\nKİŞİLERİM"
+            textSize = 25f
             gravity = Gravity.CENTER
             setTextColor(0xFF173B68.toInt())
-            setPadding(12, 16, 12, 16)
-            setBackground(roundBackground(0xFFFFFFFF.toInt()))
+            setPadding(dp(4), dp(8), dp(4), dp(8))
         }
-        transcriptView = transcript
-        root.addView(transcript, LinearLayout.LayoutParams(-1, 0, 0.7f).apply { bottomMargin = 8 })
-
+        root.addView(heading, LinearLayout.LayoutParams(-1, -2))
+        val select = Button(this).apply {
+            text = "15 KİŞİYİ REHBERDEN SEÇ"
+            textSize = 18f
+            isAllCaps = false
+            setTextColor(0xFFFFFFFF.toInt())
+            background = circleBackground(0xFF173B68.toInt())
+            setOnClickListener { pickContact() }
+        }
+        root.addView(select, LinearLayout.LayoutParams(-1, dp(58)).apply {
+            topMargin = dp(4); bottomMargin = dp(6)
+        })
         val status = TextView(this).apply {
-            text = "Hazır"
+            text = "Fotoğrafa dokununca seçenekleri sesli anlatırım."
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(0xFF40536A.toInt())
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        statusView = status
+        root.addView(status, LinearLayout.LayoutParams(-1, -2))
+        val scroll = android.widget.ScrollView(this)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        contactListContainer = list
+        scroll.addView(list, android.widget.ScrollView.LayoutParams(-1, -2))
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        return root
+    }
+
+    private fun pickContact() {
+        if (savedContacts().size >= 15) {
+            Toast.makeText(this, "15 kişi zaten seçildi. Değiştirmek için önce listeyi temizleyin.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 72)
+            return
+        }
+        val intent = Intent(Intent.ACTION_PICK, ContactsContract.Contacts.CONTENT_URI)
+        startActivityForResult(intent, PICK_CONTACT_REQUEST)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != PICK_CONTACT_REQUEST || resultCode != RESULT_OK || data?.data == null) return
+        val uri = data.data!!
+        val id = uri.lastPathSegment?.toLongOrNull() ?: return
+        var name = ""
+        var phone = ""
+        contentResolver.query(
+            ContactsContract.Contacts.CONTENT_URI,
+            arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME),
+            ContactsContract.Contacts._ID + "=?",
+            arrayOf(id.toString()),
+            null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                name = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.Contacts.DISPLAY_NAME)).orEmpty()
+            }
+        }
+        contentResolver.query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
+            ContactsContract.CommonDataKinds.Phone.CONTACT_ID + "=?",
+            arrayOf(id.toString()),
+            null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) phone = cursor.getString(0).orEmpty()
+        }
+        if (name.isBlank() || phone.isBlank()) {
+            Toast.makeText(this, "Bu kişide telefon numarası bulunamadı.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val contacts = savedContacts().toMutableList()
+        if (contacts.any { it.id == id.toString() }) {
+            Toast.makeText(this, "Bu kişi zaten seçilmiş.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (contacts.size >= 15) return
+        contacts.add(PhoneContact(id.toString(), name, phone))
+        saveContacts(contacts)
+        renderContactList()
+        if (contacts.size < 15) {
+            Toast.makeText(this, "${contacts.size}/15 kişi seçildi. Diğer kişiyi ekleyebilirsiniz.", Toast.LENGTH_SHORT).show()
+        } else {
+            say("Hanife Teyze, on beş kişi tamamlandı. Artık fotoğraflara dokunarak arayabilirsiniz.")
+        }
+    }
+
+    private fun savedContacts(): List<PhoneContact> {
+        val raw = getSharedPreferences("hanife_contacts", MODE_PRIVATE).getString("selected", "[]") ?: "[]"
+        return try {
+            val array = org.json.JSONArray(raw)
+            (0 until array.length()).mapNotNull { index ->
+                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                PhoneContact(item.optString("id"), item.optString("name"), item.optString("phone"))
+            }
+        } catch (_: Exception) { emptyList() }
+    }
+
+    private fun saveContacts(contacts: List<PhoneContact>) {
+        val array = org.json.JSONArray()
+        contacts.take(15).forEach { contact ->
+            array.put(JSONObject().put("id", contact.id).put("name", contact.name).put("phone", contact.phone))
+        }
+        getSharedPreferences("hanife_contacts", MODE_PRIVATE).edit().putString("selected", array.toString()).apply()
+    }
+
+    private fun renderContactList() {
+        val list = contactListContainer ?: return
+        list.removeAllViews()
+        val contacts = savedContacts()
+        if (contacts.isEmpty()) {
+            val empty = TextView(this).apply {
+                text = "Önce yukarıdaki düğmeden annenizin arayacağı 15 kişiyi rehberden seçin. Kişilerin rehberinde fotoğrafı varsa burada görünür."
+                textSize = 19f
+                gravity = Gravity.CENTER
+                setTextColor(0xFF40536A.toInt())
+                setPadding(dp(16), dp(28), dp(16), dp(28))
+            }
+            list.addView(empty)
+            return
+        }
+        contacts.forEach { contact -> list.addView(createContactRow(contact)) }
+        val footer = TextView(this).apply {
+            text = "${contacts.size}/15 kişi seçildi"
             textSize = 16f
             gravity = Gravity.CENTER
             setTextColor(0xFF40536A.toInt())
-            setPadding(8, 4, 8, 8)
+            setPadding(dp(8), dp(12), dp(8), dp(20))
         }
-        statusView = status
-        root.addView(status, LinearLayout.LayoutParams(-1, 0, 0.25f))
+        list.addView(footer)
+        if (contacts.size < 15) {
+            val more = Button(this).apply {
+                text = "DİĞER KİŞİYİ EKLE"
+                isAllCaps = false
+                textSize = 18f
+                setOnClickListener { pickContact() }
+            }
+            list.addView(more, LinearLayout.LayoutParams(-1, dp(54)))
+        }
+    }
 
-        val green = Button(this).apply {
-            text = "ARAMA EKRANI"
-            textSize = 30f
-            isAllCaps = false
+    private fun createContactRow(contact: PhoneContact): android.view.View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(3), dp(8), dp(3), dp(8))
+            background = roundBackground(0xFFFFFFFF.toInt())
+        }
+        val left = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+        val photo = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setImageResource(android.R.drawable.sym_def_app_icon)
+            background = roundBackground(0xFFE5EAF0.toInt())
+            try {
+                val photoUri = Uri.withAppendedPath(
+                    ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contact.id.toLong()),
+                    ContactsContract.Contacts.Photo.CONTENT_DIRECTORY
+                )
+                contentResolver.openInputStream(photoUri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream)?.let { setImageBitmap(it) }
+                }
+            } catch (_: Exception) {}
+            setOnClickListener {
+                say("Hanife Teyze, ${contact.name} kişisini aramak üzeresiniz. Normal arama için ortadaki telefon işaretine, görüntülü arama için sağdaki WhatsApp işaretine dokunun.")
+            }
+        }
+        left.addView(photo, LinearLayout.LayoutParams(dp(108), dp(108)))
+        val name = TextView(this).apply {
+            text = contact.name
+            textSize = 17f
+            gravity = Gravity.CENTER
+            setTextColor(0xFF173B68.toInt())
+            setPadding(0, dp(3), 0, 0)
+            maxLines = 2
+        }
+        left.addView(name, LinearLayout.LayoutParams(-1, -2))
+        row.addView(left, LinearLayout.LayoutParams(0, -2, 1.15f))
+
+        val phoneButton = TextView(this).apply {
+            text = "☎\nARA"
+            textSize = 23f
+            gravity = Gravity.CENTER
             setTextColor(0xFFFFFFFF.toInt())
             background = circleBackground(0xFF159447.toInt())
-            setOnClickListener { startSearch() }
+            setOnClickListener { directCall(contact) }
         }
-        val red = Button(this).apply {
-            text = "UYGULAMAYI KAPAT"
-            textSize = 27f
-            isAllCaps = false
-            setTextColor(0xFFFFFFFF.toInt())
-            background = circleBackground(0xFFC62828.toInt())
-            setOnClickListener { stopAssistant(); finish() }
-        }
-        root.addView(green, LinearLayout.LayoutParams(-1, 0, 1f).apply { bottomMargin = 8 })
-        root.addView(red, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 8 })
-        setContentView(root)
+        row.addView(phoneButton, LinearLayout.LayoutParams(0, dp(72), 0.82f).apply {
+            marginStart = dp(2); marginEnd = dp(2)
+        })
 
-        tts = TextToSpeech(this, this)
-        requestInitialPermissions()
-        // Download the Turkish offline model automatically on the first launch.
-        ensureModelAndStart()
+        val whatsappButton = TextView(this).apply {
+            text = "📹\nWhatsApp"
+            textSize = 17f
+            gravity = Gravity.CENTER
+            setTextColor(0xFFFFFFFF.toInt())
+            background = roundBackground(0xFF25D366.toInt())
+            setOnClickListener { openWhatsApp(contact) }
+        }
+        row.addView(whatsappButton, LinearLayout.LayoutParams(0, dp(108), 1.15f))
+        return row
+    }
+
+    private fun directCall(contact: PhoneContact) {
+        if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), 73)
+            return
+        }
+        try {
+            startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(contact.phone))))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Telefon araması başlatılamadı.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun hasWorkingInternet(): Boolean {
+        val manager = getSystemService(CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
+    private fun whatsappNumber(raw: String): String {
+        var digits = raw.filter { it.isDigit() }
+        if (digits.startsWith("00")) digits = digits.drop(2)
+        else if (digits.startsWith("0")) digits = "90" + digits.drop(1)
+        else if (digits.length == 10) digits = "90" + digits
+        return digits
+    }
+
+    private fun openWhatsApp(contact: PhoneContact) {
+        if (!hasWorkingInternet()) {
+            say("Hanife Teyze, görüntülü arama için internet bağlantısını açmanız gerekiyor.")
+            try {
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    startActivity(Intent(android.provider.Settings.Panel.ACTION_INTERNET_CONNECTIVITY))
+                } else {
+                    startActivity(Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS))
+                }
+            } catch (_: Exception) {
+                startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
+            }
+            Toast.makeText(this, "İnterneti açtıktan sonra WhatsApp düğmesine tekrar dokunun.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val number = whatsappNumber(contact.phone)
+        if (number.isBlank()) {
+            Toast.makeText(this, "WhatsApp numarası geçersiz.", Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$number")).apply {
+                setPackage("com.whatsapp")
+            }
+            startActivity(intent)
+            Toast.makeText(this, "WhatsApp sohbeti açıldı. Görüntülü arama için WhatsApp içindeki kamera simgesine dokunun.", Toast.LENGTH_LONG).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, "WhatsApp yüklü değil veya bu numara WhatsApp kullanmıyor.", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun roundBackground(color: Int) = GradientDrawable().apply {
@@ -636,6 +878,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 72 || requestCode == 73) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                if (requestCode == 72) pickContact()
+            } else {
+                Toast.makeText(this, "Bu özellik için izin gerekiyor.", Toast.LENGTH_LONG).show()
+            }
+        }
         if (requestCode == 71) {
             if (needed.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) {
                 watchCalls()
