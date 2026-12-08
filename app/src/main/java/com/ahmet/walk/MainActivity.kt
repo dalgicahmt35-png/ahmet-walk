@@ -199,7 +199,7 @@ class MainActivity : Activity() {
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(18))
-            setBackgroundColor(Color.rgb(241, 246, 243))
+            setBackgroundColor(Color.rgb(235, 245, 249))
         }
 
         fun makeCard(): LinearLayout = LinearLayout(this).apply {
@@ -207,9 +207,10 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(10), dp(12), dp(10))
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(Color.WHITE)
-                cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), Color.rgb(225, 234, 228))
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), Color.rgb(216, 232, 239))
             }
+            elevation = dp(2).toFloat()
         }
 
         val header = LinearLayout(this).apply {
@@ -230,8 +231,8 @@ class MainActivity : Activity() {
         })
         header.addView(titleBlock, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         header.addView(TextView(this).apply {
-            text = "AD"
-            textSize = 17f
+            text = "🚶"
+            textSize = 22f
             setTypeface(null, android.graphics.Typeface.BOLD)
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
@@ -241,6 +242,37 @@ class MainActivity : Activity() {
             }
         }, LinearLayout.LayoutParams(dp(44), dp(44)))
         layout.addView(header)
+
+        val emergencyCard = makeCard()
+        emergencyCard.addView(TextView(this).apply {
+            text = "🚨 ACİL YARDIM"
+            textSize = 15f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.rgb(175, 35, 35))
+            gravity = Gravity.CENTER
+        })
+        val emergencyButton = Button(this).apply {
+            text = "🚨  ACİL DURUM — YARDIM İSTE"
+            textSize = 17f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.rgb(205, 38, 48)); cornerRadius = dp(16).toFloat() }
+            setOnClickListener { showEmergencyDialog("Hüseyin acil yardım istiyor.") }
+        }
+        emergencyCard.addView(emergencyButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(76)
+        ).apply { topMargin = dp(8) })
+        emergencyCard.addView(TextView(this).apply {
+            text = "📞 Arama için önce 1. numara; ulaşamazsan 2. numara. WhatsApp konumu yalnızca 1. numaraya gönderilir."
+            textSize = 11f
+            setTextColor(Color.GRAY)
+            setPadding(0, dp(5), 0, 0)
+        })
+        layout.addView(emergencyCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(7) })
+
+
 
         statusText = TextView(this).apply {
             text = "Yürüyüşe hazır!"
@@ -514,35 +546,6 @@ class MainActivity : Activity() {
         ).apply { topMargin = dp(10) })
         updateManualWalkButtons()
 
-        val emergencyCard = makeCard()
-        emergencyCard.addView(TextView(this).apply {
-            text = "ACİL YARDIM"
-            textSize = 13f
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(Color.rgb(175, 35, 35))
-            gravity = Gravity.CENTER
-        })
-        val emergencyButton = Button(this).apply {
-            text = "🚨 ACİL DURUM — İLETİŞİME GEÇ"
-            textSize = 14f
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(185, 40, 40))
-            setOnClickListener { showEmergencyDialog("Hüseyin acil yardım istiyor.") }
-        }
-        emergencyCard.addView(emergencyButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(66)
-        ).apply { topMargin = dp(8) })
-        emergencyCard.addView(TextView(this).apply {
-            text = "📞 Arama için önce 1. numara; ulaşamazsan 2. numara. WhatsApp konumu yalnızca 1. numaraya gönderilir."
-            textSize = 11f
-            setTextColor(Color.GRAY)
-            setPadding(0, dp(5), 0, 0)
-        })
-        layout.addView(emergencyCard, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(10) })
-
         val healthCard = makeCard()
         healthCard.addView(TextView(this).apply {
             text = "🎙 HÜSEYİN İÇİN SESLİ ASİSTAN"
@@ -574,13 +577,21 @@ class MainActivity : Activity() {
             setPadding(0, dp(5), 0, dp(7))
         })
         diabetesCard.addView(Button(this).apply {
-            text = "🎙 Sesli Kan Şekeri ve İnsülin Girişi"
-            textSize = 15f
+            text = "🎙  SESLİ KAN ŞEKERİ VE İNSÜLİN GİRİŞİ"
+            textSize = 17f
             isAllCaps = false
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(0, 139, 145))
+                cornerRadius = dp(16).toFloat()
+            }
+            minHeight = dp(76)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
             setOnClickListener {
                 startActivity(Intent(this@MainActivity, VoiceDiabetesEntryActivity::class.java))
             }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58)))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(78)))
         diabetesCard.addView(Button(this).apply {
             text = "Diyabet Geçmişi ve Raporlar"
             isAllCaps = false
@@ -909,8 +920,82 @@ class MainActivity : Activity() {
         val dateLabel = SimpleDateFormat("dd.MM.yyyy", Locale("tr", "TR")).format(Date(selectedDay.timeInMillis))
         val timeLabel = String.format(Locale("tr", "TR"), "%02d:%02d–%02d:%02d",
             queryStartHour, queryStartMinute, queryEndHour, queryEndMinute)
-        routeStepsText.text = "Seçilen kayıt: $dateLabel, $timeLabel\nGPS noktası: ${filtered.length()}\nYaklaşık mesafe: %.2f km\n\nSokak adlarını çevrimdışı göstermek için ilgili bölgenin harita verisinin önceden telefona indirilmiş olması gerekir.".format(Locale("tr", "TR"), distanceMeters / 1000f)
+        val firstTimestamp = filtered.optJSONObject(0)?.optLong("time") ?: 0L
+        val lastTimestamp = filtered.optJSONObject(filtered.length() - 1)?.optLong("time") ?: firstTimestamp
+        val durationSeconds = ((lastTimestamp - firstTimestamp) / 1000L).coerceAtLeast(0L)
+        val averageSpeed = if (durationSeconds > 0L) (distanceMeters / 1000.0) / (durationSeconds / 3600.0) else 0.0
+        routeStepsText.text = "SEÇİLEN GÜZERGÂH\nTarih: $dateLabel\nSaat: $timeLabel\nGPS noktası: ${filtered.length()}\nToplam mesafe: %.2f km\nSüre: %02d:%02d:%02d\nOrtalama hız: %.1f km/sa\n\nGeçilen sokaklar yükleniyor…".format(
+            Locale("tr", "TR"), distanceMeters / 1000f, durationSeconds / 3600L,
+            (durationSeconds % 3600L) / 60L, durationSeconds % 60L, averageSpeed
+        )
+        resolveSelectedStreetNames(filtered, selectedDay.timeInMillis)
         statusText.text = "Seçtiğin saat aralığının GPS rotası gösteriliyor."
+    }
+
+    private fun resolveSelectedStreetNames(points: JSONArray, selectedDate: Long) {
+        Thread {
+            val names = mutableListOf<String>()
+            try {
+                val geocoder = Geocoder(this, Locale("tr", "TR"))
+                val sampled = mutableListOf<JSONObject>()
+                var last: JSONObject? = null
+                var distanceSince = 0f
+                for (i in 0 until points.length()) {
+                    val point = points.optJSONObject(i) ?: continue
+                    if (last == null) {
+                        sampled.add(point)
+                        last = point
+                        continue
+                    }
+                    val delta = FloatArray(1)
+                    Location.distanceBetween(
+                        last!!.optDouble("lat"), last!!.optDouble("lon"),
+                        point.optDouble("lat"), point.optDouble("lon"), delta
+                    )
+                    distanceSince += delta[0]
+                    if (distanceSince >= 80f) {
+                        sampled.add(point)
+                        last = point
+                        distanceSince = 0f
+                    }
+                }
+                points.optJSONObject(points.length() - 1)?.let { if (sampled.lastOrNull() !== it) sampled.add(it) }
+                val selected = if (sampled.size <= 30) sampled else {
+                    val stride = (sampled.size - 1).toDouble() / 29.0
+                    (0 until 30).map { sampled[(it * stride).toInt()] }
+                }
+                for (point in selected) {
+                    try {
+                        val address = geocoder.getFromLocation(point.optDouble("lat"), point.optDouble("lon"), 1)?.firstOrNull()
+                        val road = address?.thoroughfare?.takeIf { it.isNotBlank() }
+                            ?: address?.featureName?.takeIf { it.isNotBlank() }
+                        val area = listOfNotNull(
+                            address?.subLocality?.takeIf { it.isNotBlank() },
+                            address?.subAdminArea?.takeIf { it.isNotBlank() },
+                            address?.adminArea?.takeIf { it.isNotBlank() },
+                            address?.countryName?.takeIf { it.isNotBlank() }
+                        ).distinct().joinToString(" / ")
+                        val entry = when {
+                            road != null && area.isNotBlank() -> "$road — $area"
+                            road != null -> road
+                            area.isNotBlank() -> "Sokak adı alınamadı — $area"
+                            else -> null
+                        }
+                        if (entry != null && names.lastOrNull() != entry) names.add(entry)
+                    } catch (_: Exception) { }
+                }
+            } catch (_: Exception) { }
+            runOnUiThread {
+                if (displayedRouteSessionDate != selectedDate || !isSavedRouteSelected) return@runOnUiThread
+                val old = routeStepsText.text.toString().substringBefore("\n\nGEÇİLEN SOKAKLAR")
+                val streetList = if (names.isEmpty()) {
+                    "Sokak adları bu cihazda harita servisinden alınamadı."
+                } else {
+                    names.mapIndexed { index, name -> "${index + 1}. $name" }.joinToString("\n")
+                }
+                routeStepsText.text = "$old\n\nGEÇİLEN SOKAKLAR\n$streetList"
+            }
+        }.start()
     }
 
     private fun saveWalkingSession(distanceKm: Float, durationSeconds: Long, averageSpeed: Float): Long {
