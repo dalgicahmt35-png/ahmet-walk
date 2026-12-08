@@ -1478,30 +1478,29 @@ class MainActivity : Activity() {
         if (!isWalking) return
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 101)
-            statusText.text = "Sesli asistan için mikrofon izni bekleniyor."
+            statusText.text = "Çevrimiçi sesli asistan için mikrofon izni bekleniyor."
             return
         }
-        if (!OfflineSpeechEngine.isInstalled(this)) {
-            statusText.text = "Önce internet açıkken çevrimdışı Türkçe ses modelini indirin."
-            startActivity(Intent(this, OfflineSetupActivity::class.java))
+        val connectivity = getSystemService(CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val network = connectivity.activeNetwork
+        val capabilities = connectivity.getNetworkCapabilities(network)
+        val online = capabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+            capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        if (!online) {
+            statusText.text = "Sesli asistan için internet bağlantısı gerekli. GPS takibi çevrimdışı devam ediyor."
             return
         }
-        OfflineSpeechEngine.initialize(this, {
-            voiceAssistantActive = true
-            sugarConfirmedForWalk = false
-            threeHourCheckDone = false
-            assistantQuestionQueue.clear()
-            assistantCurrentQuestion = "greeting"
-            val greeting = "Hüseyin amcam merhabalar, nasılsın?"
-            statusText.text = "Çevrimdışı sesli asistan hazır. Hüseyin amcaya selam veriliyor."
-            speak(greeting)
-            assistantHandler.postDelayed({
-                if (voiceAssistantActive && isWalking) startListeningForAnswer()
-            }, (greeting.length * 75L + 1800L).coerceAtLeast(5000L))
-        }, { message ->
-            statusText.text = message
-            startActivity(Intent(this, OfflineSetupActivity::class.java))
-        })
+        voiceAssistantActive = true
+        sugarConfirmedForWalk = false
+        threeHourCheckDone = false
+        assistantQuestionQueue.clear()
+        assistantCurrentQuestion = "greeting"
+        val greeting = "Hüseyin amcam merhabalar, nasılsın?"
+        statusText.text = "İnternet bağlantılı sesli asistan hazır."
+        speak(greeting)
+        assistantHandler.postDelayed({
+            if (voiceAssistantActive && isWalking) startListeningForAnswer()
+        }, (greeting.length * 75L + 1800L).coerceAtLeast(5000L))
     }
 
     // Üç saatlik tek sağlık kontrolü; eski 60/105 vb. dakika eşikleri kaldırıldı.
@@ -1548,14 +1547,59 @@ class MainActivity : Activity() {
 
     private fun startListeningForAnswer() {
         if (!voiceAssistantActive || !isWalking) return
-        OfflineSpeechEngine.listen(this, { answer ->
-            handleAssistantAnswer(answer)
-        }, { message ->
-            statusText.text = message
-            if (voiceAssistantActive && isWalking) {
-                assistantHandler.postDelayed({ startListeningForAnswer() }, 1800L)
+        val connectivity = getSystemService(CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val network = connectivity.activeNetwork
+        val capabilities = connectivity.getNetworkCapabilities(network)
+        val online = capabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+            capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        if (!online) {
+            statusText.text = "İnternet yok. GPS rotası kaydediliyor; sesli asistan bağlantı bekliyor."
+            return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            statusText.text = "Bu telefonda çevrimiçi konuşma tanıma hizmeti bulunamadı."
+            return
+        }
+        try {
+            speechRecognizer?.destroy()
+            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also { recognizer ->
+                recognizer.setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: Bundle?) { statusText.text = "Dinliyorum..." }
+                    override fun onBeginningOfSpeech() { statusText.text = "Konuşmanızı dinliyorum." }
+                    override fun onRmsChanged(rmsdB: Float) {}
+                    override fun onBufferReceived(buffer: ByteArray?) {}
+                    override fun onEndOfSpeech() { statusText.text = "Söyledikleriniz işleniyor..." }
+                    override fun onError(error: Int) {
+                        statusText.text = when (error) {
+                            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
+                                "İnternet bağlantısı veya çevrimiçi ses hizmeti kullanılamıyor."
+                            SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
+                                "Ses anlaşılamadı. Yeniden deneyebilirsiniz."
+                            else -> "Ses tanıma hatası ($error)."
+                        }
+                    }
+                    override fun onResults(results: Bundle?) {
+                        val answer = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                        if (!answer.isNullOrBlank()) handleAssistantAnswer(answer)
+                        else statusText.text = "Konuşma anlaşılamadı."
+                    }
+                    override fun onPartialResults(partialResults: Bundle?) {}
+                    override fun onEvent(eventType: Int, params: Bundle?) {}
+                })
             }
-        })
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "tr-TR")
+                putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
+            }
+            speechRecognizer?.startListening(intent)
+        } catch (e: Exception) {
+            statusText.text = "Çevrimiçi sesli asistan başlatılamadı: " + e.message
+        }
     }
 
     private fun handleAssistantAnswer(answer: String) {
@@ -1981,7 +2025,8 @@ class MainActivity : Activity() {
             lastAnnouncedHundredMeters = 0
             updateManualWalkButtons()
 
-            statusText.text = "GPS takip başladı!"
+            statusText.text = "GPS takip başladı! Sesli asistan internet bağlantısı varsa çalışacak."
+            startVoiceAssistant()
             handler.removeCallbacks(updater)
             handler.post(updater)
 
@@ -2001,6 +2046,15 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(
             requestCode, permissions, grantResults
         )
+
+        if (requestCode == 101) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && isWalking) {
+                startVoiceAssistant()
+            } else {
+                statusText.text = "Mikrofon izni verilmedi. GPS takibi çalışmaya devam ediyor."
+            }
+            return
+        }
 
         if (requestCode == 103) {
             if (grantResults.any { it == PackageManager.PERMISSION_GRANTED }) {
@@ -2080,7 +2134,6 @@ class MainActivity : Activity() {
         handler.removeCallbacks(updater)
         handler.removeCallbacks(automaticMapUpdater)
         stopVoiceAssistant()
-        OfflineSpeechEngine.stop()
         textToSpeech?.stop()
         textToSpeech?.shutdown()
         mapView.onDestroy()
