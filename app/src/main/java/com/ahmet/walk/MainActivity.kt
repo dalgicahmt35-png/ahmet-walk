@@ -276,30 +276,11 @@ class MainActivity : Activity() {
         emergencyOuter.addView(emergencyButton, FrameLayout.LayoutParams(
             dp(158), dp(158), Gravity.CENTER
         ))
-        var emergencyHoldTriggered = false
-        val emergencyHoldAction = Runnable {
-            emergencyHoldTriggered = true
-            emergencyButton.text = "🚨\nYARDIM\nİSTENİYOR"
+        emergencyButton.text = "🚨\\nACİL DURUM"
+        emergencyButton.contentDescription = "Acil durum. Dokununca yardım ekranı açılır."
+        emergencyButton.setOnClickListener {
+            emergencyButton.text = "🚨\\nYARDIM\\nİSTENİYOR"
             showEmergencyDialog("Hüseyin acil yardım istiyor.")
-        }
-        emergencyButton.setOnTouchListener { view, event ->
-            when (event.action) {
-                android.view.MotionEvent.ACTION_DOWN -> {
-                    emergencyHoldTriggered = false
-                    emergencyButton.text = "🚨\nACİL DURUM\nBasılı Tutun\n(2 sn)"
-                    handler.postDelayed(emergencyHoldAction, 2000L)
-                    true
-                }
-                android.view.MotionEvent.ACTION_UP,
-                android.view.MotionEvent.ACTION_CANCEL -> {
-                    handler.removeCallbacks(emergencyHoldAction)
-                    if (!emergencyHoldTriggered) {
-                        emergencyButton.text = "🚨\nACİL DURUM\nBasılı Tutun\n(2 sn)"
-                    }
-                    true
-                }
-                else -> true
-            }
         }
         emergencyCard.addView(emergencyOuter, LinearLayout.LayoutParams(
             dp(174), dp(174)
@@ -558,11 +539,13 @@ class MainActivity : Activity() {
             setPadding(0, dp(5), 0, dp(8))
         })
         manualStartButton = TextView(this).apply {
-            text = "▶  YÜRÜYÜŞÜ BAŞLAT\nManuel Yürüyüş Başlat"
-            textSize = 16f
+            text = "▶ YÜRÜYÜŞÜ\nBAŞLAT"
+            textSize = 14f
+            includeFontPadding = false
+            maxLines = 2
             gravity = Gravity.CENTER
-            setLineSpacing(dp(2).toFloat(), 1f)
-            setPadding(dp(6), dp(8), dp(6), dp(8))
+            setLineSpacing(0f, 1f)
+            setPadding(dp(4), dp(3), dp(4), dp(3))
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(Color.WHITE)
             background = android.graphics.drawable.GradientDrawable().apply {
@@ -594,10 +577,10 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         manualButtonRow.addView(manualStartButton, LinearLayout.LayoutParams(
-            0, dp(90), 1f
+            0, dp(100), 1f
         ).apply { marginEnd = dp(8) })
         manualButtonRow.addView(manualStopButton, LinearLayout.LayoutParams(
-            0, dp(90), 1f
+            0, dp(100), 1f
         ).apply { marginStart = dp(8) })
         manualWalkCard.addView(manualButtonRow)
         layout.addView(manualWalkCard, LinearLayout.LayoutParams(
@@ -1567,7 +1550,7 @@ class MainActivity : Activity() {
     private fun beginHealthCheck(minute: Int) {
         if (!voiceAssistantActive || !isWalking) return
         assistantCurrentQuestion = "sugar_check"
-        val question = "Hüseyin amca, yürüyüşe çıkmadan önce yanına şekerli bir şey aldın mı?"
+        val question = "Hüseyin Amca, yürüyüşe çıkmadan önce yanınıza şekerli bir içecek aldınız mı?"
         statusText.text = "Yanında şekerli yiyecek olup olmadığı soruluyor."
         if (speechReady) textToSpeech?.speak(question, TextToSpeech.QUEUE_FLUSH, null, "sugar-check")
         assistantHandler.postDelayed({
@@ -1635,12 +1618,12 @@ class MainActivity : Activity() {
                 .any { normalized.contains(it) }
 
             if (negative) {
-                val reminder = "Hüseyin amca, yanına şekerli bir yiyecek almadan yürüyüşe çıkmana müsaade edemem; yoksa oğlun Ahmet bana çok kızar. Hemen yanına şekerli bir şeyler al. Bir dakika sonra tekrar soracağım."
-                statusText.text = "Şekerli yiyecek bekleniyor; bir dakika sonra tekrar sorulacak."
+                val reminder = "Hüseyin Amca, yanınıza şekerli bir içecek almadan yürüyüşe çıkmanıza müsaade edemem. Oğlunuz Ahmet bana çok kızar. Şimdi lütfen yanınıza şekerli bir içecek alın. İki dakika sonra tekrar aynı soruyu soracağım."
+                statusText.text = "Şekerli içecek bekleniyor; iki dakika sonra tekrar sorulacak."
                 if (speechReady) textToSpeech?.speak(reminder, TextToSpeech.QUEUE_FLUSH, null, "sugar-reminder")
                 assistantHandler.postDelayed({
                     if (voiceAssistantActive && isWalking && !sugarConfirmedForWalk) beginHealthCheck(0)
-                }, 60_000L)
+                }, 120_000L)
                 return
             }
 
