@@ -5,19 +5,20 @@ import android.app.*
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.os.Build
 import android.os.IBinder
 import android.os.Looper
 import android.os.Handler
 import android.os.SystemClock
-import com.google.android.gms.location.*
 import org.json.JSONArray
 import org.json.JSONObject
 
 class LocationTrackingService : Service() {
 
-    private lateinit var client: FusedLocationProviderClient
-    private lateinit var callback: LocationCallback
+    private lateinit var locationManager: LocationManager
+    private lateinit var locationListener: LocationListener
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -87,7 +88,7 @@ class LocationTrackingService : Service() {
     override fun onCreate() {
         super.onCreate()
 
-        client = LocationServices.getFusedLocationProviderClient(this)
+        locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
 
         val channel = NotificationChannel(
             "walking_channel",
@@ -190,66 +191,50 @@ class LocationTrackingService : Service() {
     }
 
     private fun startTracking() {
-        val request = LocationRequest.Builder(
-            Priority.PRIORITY_HIGH_ACCURACY,
-            3000L
-        ).setMinUpdateDistanceMeters(2f).build()
-
-        callback = object : LocationCallback() {
-            override fun onLocationResult(result: LocationResult) {
-                for (location in result.locations) {
-
-                    // Telefonun GPS'i yürüyüş sırasında 15 metreden daha düşük doğrulukta
-                    // rapor verebilir; 50 metreye kadar olan ölçümleri de değerlendir.
-                    if (!location.hasAccuracy() || location.accuracy > 50f) {
-                        continue
-                    }
-
-                    val previous = lastLocation
-
-                    if (previous == null) {
-                        lastLocation = location
-                        saveRoutePoint(location)
-                        continue
-                    }
-
-                    val distance = previous.distanceTo(location)
-
-                    val seconds =
-                        (location.elapsedRealtimeNanos -
-                         previous.elapsedRealtimeNanos) / 1_000_000_000f
-
-                    val measuredSpeed = if (location.hasSpeed()) {
-                        location.speed
-                    } else if (seconds > 0f) {
-                        distance / seconds
-                    } else {
-                        0f
-                    }
-
-                    // Yavaş yürüyüşte hız sensörü hatalı veya sıfır gelebilir.
-                    // Hareket mesafesine göre kayıt yap; gerçek yürüyüşleri hız filtresiyle eleme.
-                    if (distance >= 2f && distance <= 500f) {
-                        totalDistance += distance
-                        lastLocation = location
-                        saveRoutePoint(location)
-                    } else if (distance > 500f) {
-                        // Ani GPS sıçraması mesafeye eklenmez; sonraki ölçüm yeni konumdan başlar.
-                        lastLocation = location
-                    } else if (distance < 2f) {
-                        lastLocation = location
-                    }
+        // GPS_PROVIDER doğrudan kullanılır: konum takibi için internet veya
+        // Google Play Hizmetleri gerekmez. İlk uydu kilidi açık havada zaman alabilir.
+        locationListener = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                if (!location.hasAccuracy() || location.accuracy > 50f) return
+                val previous = lastLocation
+                if (previous == null) {
+                    lastLocation = location
+                    saveRoutePoint(location)
+                    return
+                }
+                val distance = previous.distanceTo(location)
+                if (distance >= 2f && distance <= 500f) {
+                    totalDistance += distance
+                    lastLocation = location
+                    saveRoutePoint(location)
+                } else if (distance > 500f || distance < 2f) {
+                    lastLocation = location
                 }
             }
+
+            @Deprecated("Deprecated by Android")
+            override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+            override fun onProviderEnabled(provider: String) {}
+            override fun onProviderDisabled(provider: String) {}
         }
 
         try {
-            client.requestLocationUpdates(
-                request,
-                callback,
+            if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                prefs.edit().putString("gps_status", "GPS kapalı").apply()
+                return
+            }
+            locationManager.requestLocationUpdates(
+                LocationManager.GPS_PROVIDER,
+                3000L,
+                2f,
+                locationListener,
                 Looper.getMainLooper()
             )
+            prefs.edit().putString("gps_status", "GPS çevrimdışı takip aktif").apply()
         } catch (_: SecurityException) {
+            prefs.edit().putString("gps_status", "Konum izni gerekli").apply()
+        } catch (_: Exception) {
+            prefs.edit().putString("gps_status", "GPS başlatılamadı").apply()
         }
     }
 
@@ -258,8 +243,8 @@ class LocationTrackingService : Service() {
         prefs.edit().putBoolean("walk_service_active", false).apply()
         handler.removeCallbacks(timer)
 
-        if (::callback.isInitialized) {
-            client.removeLocationUpdates(callback)
+        if (::locationListener.isInitialized) {
+            try { locationManager.removeUpdates(locationListener) } catch (_: Exception) {}
         }
 
         super.onDestroy()
