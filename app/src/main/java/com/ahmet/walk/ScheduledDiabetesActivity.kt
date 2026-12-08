@@ -77,8 +77,9 @@ class ScheduledDiabetesActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 71)
             return
         }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            status.text = "Bu telefonda Türkçe konuşma tanıma hizmeti bulunamadı."
+        if (!OfflineSpeechEngine.isInstalled(this)) {
+            status.text = "Önce çevrimdışı hazırlık ekranından Türkçe ses modelini indirin."
+            startActivity(Intent(this, OfflineSetupActivity::class.java))
             return
         }
         questions.clear()
@@ -90,30 +91,14 @@ class ScheduledDiabetesActivity : Activity() {
         answers.clear()
         savedMeals = 0
         selected.forEach { answers[it] = mutableMapOf() }
-        try {
-            recognizer?.destroy()
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this)
-            recognizer?.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) { status.text = "Hüseyin dinleniyor..." }
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
-                override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() {}
-                override fun onError(error: Int) {
-                    if (started && current != null) handler.postDelayed({ listen() }, 1200)
-                }
-                override fun onResults(results: Bundle?) {
-                    val answer = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                    acceptAnswer(answer)
-                }
-                override fun onPartialResults(partialResults: Bundle?) {}
-                override fun onEvent(eventType: Int, params: Bundle?) {}
-            })
-            started = true
+        started = true
+        OfflineSpeechEngine.initialize(this, {
             askNext()
-        } catch (e: Exception) {
-            status.text = "Sesli kayıt başlatılamadı: ${e.message}"
-        }
+        }, { message ->
+            started = false
+            status.text = message
+            startActivity(Intent(this, OfflineSetupActivity::class.java))
+        })
     }
 
     private fun askNext() {
@@ -144,13 +129,12 @@ class ScheduledDiabetesActivity : Activity() {
 
     private fun listen() {
         if (!started || current == null) return
-        val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-        }
-        try { recognizer?.startListening(speechIntent) } catch (_: Exception) { handler.postDelayed({ listen() }, 1200) }
+        OfflineSpeechEngine.listen(this, { answer ->
+            acceptAnswer(answer)
+        }, { message ->
+            status.text = message
+            if (started && current != null) handler.postDelayed({ listen() }, 1400L)
+        })
     }
 
     private fun acceptAnswer(raw: String) {
@@ -230,6 +214,7 @@ class ScheduledDiabetesActivity : Activity() {
         started = false
         handler.removeCallbacksAndMessages(null)
         try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}
+        OfflineSpeechEngine.stop()
         tts?.stop()
         tts?.shutdown()
         super.onDestroy()
