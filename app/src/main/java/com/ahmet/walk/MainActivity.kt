@@ -147,7 +147,7 @@ class MainActivity : Activity() {
                 lastAnnouncedHundredMeters = completedHundreds
                 val announcedDistance = completedHundreds * 100
                 val estimatedSteps = (announcedDistance / 0.75f).roundToInt()
-                speak("Harika! $announcedDistance metre yürüdünüz. Yaklaşık $estimatedSteps adım attınız.")
+                // Sesli asistan iptal edildi; mesafe ve adım bilgisi ekranda gösterilir.
             }
 
             handler.postDelayed(this, 1000)
@@ -1981,7 +1981,6 @@ class MainActivity : Activity() {
             lastAnnouncedHundredMeters = 0
             updateManualWalkButtons()
 
-            startVoiceAssistant()
             statusText.text = "GPS takip başladı!"
             handler.removeCallbacks(updater)
             handler.post(updater)
@@ -2010,15 +2009,6 @@ class MainActivity : Activity() {
                 moveMapToCurrentLocation()
             } else {
                 statusText.text = "Otomatik GPS kaydı için konum izni gereklidir."
-            }
-            return
-        }
-
-        if (requestCode == 101) {
-            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && isWalking) {
-                startVoiceAssistant()
-            } else {
-                statusText.text = "Mikrofon izni verilmedi. Sesli asistan kapalı."
             }
             return
         }
