@@ -34,6 +34,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var activeCallButton: View? = null
     private var pendingRevealButton: View? = null
     private var pendingRevealUtteranceId: String? = null
+    private var callInProgress = false
+    private var callScreenPausedApp = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -97,15 +99,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun savePeople(items: List<Person>) {
         val a = org.json.JSONArray()
-        items.take(15).forEach {
+        items.take(40).forEach {
             a.put(org.json.JSONObject().put("id", it.id).put("name", it.name).put("phone", it.phone).put("photoUri", it.photoUri ?: ""))
         }
         prefs.edit().putString("selected", a.toString()).apply()
     }
 
     private fun choosePerson() {
-        if (people().size >= 15) {
-            speak("On beş kişi tamamlandı. Bir kişiyi değiştirmek için uygulama verilerini silmeyin; Ahmet'ten yardım isteyin.")
+        if (people().size >= 40) {
+            speak("Kırk kişilik kapasite doldu.")
             return
         }
         if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
@@ -159,7 +161,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         current.add(Person(id, name, phone))
         savePeople(current)
         renderPeople()
-        speak(if (current.size == 15) "Kişi listeniz hazır. Fotoğrafa dokununca ismini söyleyeceğim." else "Kişi eklendi.")
+        speak(if (current.size == 40) "Kırk kişilik listeniz hazır." else "Kişi eklendi.")
     }
 
     private fun renderPeople() {
@@ -194,7 +196,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 textSize = 29f
                 gravity = Gravity.CENTER
                 setTextColor(Color.WHITE)
-                background = rounded(Color.rgb(22, 151, 76), dp(12))
+                background = rounded(Color.rgb(210, 35, 45), dp(12))
                 contentDescription = "${person.name} kişisini telefonla ara"
                 visibility = View.GONE
                 elevation = dp(8).toFloat()
@@ -232,7 +234,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 gravity = Gravity.CENTER
                 setTextColor(Color.rgb(25, 52, 82))
                 maxLines = 2
-                setOnClickListener { speak("${person.name}. ${person.name} kişisini aramak üzeresiniz.") }
+                setOnClickListener { speak("Hanife teyzem, şu anda ${person.name} kişisini aramak üzeresin. Eğer ${person.name} kişisini aramak istiyorsan sağ alt köşedeki kırmızı telefon ikonuna basarak arayabilirsin.") }
                 setPadding(0, dp(2), 0, dp(8))
             }
             card.addView(name, LinearLayout.LayoutParams(-1, -2))
@@ -275,10 +277,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), permissionRequest)
             return
         }
-        speak("${person.name} kişisini arıyorsunuz.")
         try {
+            callInProgress = true
+            callScreenPausedApp = false
             startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(person.phone))))
-        } catch (_: Exception) { speak("Telefon araması başlatılamadı.") }
+        } catch (_: Exception) {
+            callInProgress = false
+            speak("Telefon araması başlatılamadı.")
+        }
     }
 
     private fun speak(message: String) {
@@ -312,6 +318,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }
             })
+            speak("Hanife teyzem, hoş geldin. Aramak istediğin kişiyi resimlerin üstüne dokunarak kim olduklarını bulabilirsin.")
+        }
+    }
+
+    override fun onPause() {
+        if (callInProgress) callScreenPausedApp = true
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (callInProgress && callScreenPausedApp) {
+            callInProgress = false
+            callScreenPausedApp = false
+            finish()
         }
     }
 
