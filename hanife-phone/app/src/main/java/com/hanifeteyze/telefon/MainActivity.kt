@@ -317,7 +317,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     submitted = true
                     dialog.dismiss()
                     speak("Mobil veri açılıyor. WhatsApp hazırlanıyor.")
-                    MobileDataAccessibilityService.instance?.enableDataThenOpenWhatsApp(person)
+                    MobileDataAccessibilityService.instance?.enableDataThenOpenWhatsApp(person.phone, person.name)
                 }
             }
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
