@@ -92,11 +92,10 @@ class MainActivity : Activity() {
     private var assistantQuestionIndex = 0
     private val assistantHandler = Handler(Looper.getMainLooper())
     private val assistantPhones = listOf(AppContacts.primaryNumber, "+905376414185")
-    private val assistantCheckpoints = listOf(60, 105, 135, 165, 180)
     private val assistantQuestionQueue = mutableListOf<String>()
-    private var lastAssistantCheckpoint = -1
     private var assistantCurrentQuestion = ""
-    private var pendingCallFallback = false
+    private var sugarConfirmedForWalk = false
+    private var threeHourCheckDone = false
 
     private val automaticMapUpdater = object : Runnable {
         override fun run() {
@@ -1530,25 +1529,49 @@ class MainActivity : Activity() {
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
             voiceAssistantActive = true
-            lastAssistantCheckpoint = 0
+            sugarConfirmedForWalk = false
+            threeHourCheckDone = false
             assistantQuestionQueue.clear()
-            assistantHandler.postDelayed({ beginHealthCheck(0) }, 1800)
+            assistantCurrentQuestion = "greeting"
+            val greeting = "Hüseyin amcam merhabalar, nasılsın?"
+            statusText.text = "Hüseyin amcaya selam veriliyor."
+            if (speechReady) {
+                textToSpeech?.speak(greeting, TextToSpeech.QUEUE_FLUSH, null, "walk-greeting")
+            }
+            assistantHandler.postDelayed({
+                if (voiceAssistantActive && isWalking) startListeningForAnswer()
+            }, 3500L)
         } catch (e: Exception) {
             statusText.text = "Sesli asistan başlatılamadı: ${e.message}"
         }
     }
 
-    // Sesli asistan yalnızca yürüyüş başlangıcındaki şeker kontrolünü yapar.
-    // Eski zamanlanmış sağlık soruları tamamen devre dışı bırakıldı.
+    // Üç saatlik tek sağlık kontrolü; eski 60/105 vb. dakika eşikleri kaldırıldı.
     private fun checkAssistantSchedule(elapsedMinutes: Long) {
-        // Bilerek boş: ek soru sorulmayacak.
+        if (!voiceAssistantActive || !isWalking || !sugarConfirmedForWalk || threeHourCheckDone) return
+        if (elapsedMinutes >= 180L) {
+            threeHourCheckDone = true
+            assistantCurrentQuestion = "wellbeing"
+            val question = "Hüseyin amca, üç saattir yürüyorsun. Kendini nasıl hissediyorsun?"
+            statusText.text = "Üç saatlik sağlık kontrolü yapılıyor."
+            if (speechReady) textToSpeech?.speak(question, TextToSpeech.QUEUE_FLUSH, null, "three-hour-check")
+            assistantHandler.postDelayed({
+                if (voiceAssistantActive && isWalking && assistantCurrentQuestion == "wellbeing") {
+                    startListeningForAnswer()
+                }
+            }, (question.length * 65L + 1800L).coerceAtLeast(5000L))
+        }
     }
 
     private fun beginHealthCheck(minute: Int) {
         if (!voiceAssistantActive || !isWalking) return
-        assistantQuestionQueue.clear()
-        assistantQuestionQueue.add("Hüseyin amca, yanında hurma, kesme şeker veya meyve suyu gibi şekerli bir yiyecek var mı?")
-        askNextAssistantQuestion()
+        assistantCurrentQuestion = "sugar_check"
+        val question = "Hüseyin amca, yürüyüşe çıkmadan önce yanına şekerli bir şey aldın mı?"
+        statusText.text = "Yanında şekerli yiyecek olup olmadığı soruluyor."
+        if (speechReady) textToSpeech?.speak(question, TextToSpeech.QUEUE_FLUSH, null, "sugar-check")
+        assistantHandler.postDelayed({
+            if (voiceAssistantActive && isWalking && !sugarConfirmedForWalk) startListeningForAnswer()
+        }, (question.length * 65L + 1500L).coerceAtLeast(4500L))
     }
 
     private fun askNextAssistantQuestion() {
@@ -1585,106 +1608,71 @@ class MainActivity : Activity() {
         if (!voiceAssistantActive || !isWalking) return
         val cleanAnswer = answer.trim()
         val normalized = cleanAnswer.lowercase(Locale("tr", "TR"))
+            .replace("ı", "i")
+            .replace("ğ", "g")
+            .replace("ü", "u")
+            .replace("ş", "s")
+            .replace("ö", "o")
+            .replace("ç", "c")
         if (cleanAnswer.isBlank()) {
-            statusText.text = "Yanıt anlaşılmadı; soru tekrar sorulacak."
-            assistantQuestionQueue.add(0, assistantCurrentQuestion)
-            assistantHandler.postDelayed({ askNextAssistantQuestion() }, 700)
+            statusText.text = "Yanıt anlaşılmadı; tekrar dinliyorum."
+            assistantHandler.postDelayed({ startListeningForAnswer() }, 900L)
             return
         }
 
-        statusText.text = "Hüseyin'in yanıtı alındı."
+        if (assistantCurrentQuestion == "greeting") {
+            val thanks = "İyi olmana sevindim Hüseyin amca, teşekkür ederim."
+            if (speechReady) textToSpeech?.speak(thanks, TextToSpeech.QUEUE_FLUSH, null, "greeting-thanks")
+            assistantHandler.postDelayed({ beginHealthCheck(0) }, 3000L)
+            return
+        }
 
-        // Yürüyüş öncesi hızlı şeker kontrolü: yoksa iki dakika sonra tekrar sor.
-        if (assistantCurrentQuestion.contains("yanında hurma", ignoreCase = true) || assistantCurrentQuestion.contains("şimdi yanına şekerli", ignoreCase = true)) {
-            val negative = listOf("hayır", "yok", "almadım", "yanımda değil", "bulunmuyor")
+        if (assistantCurrentQuestion == "sugar_check") {
+            val negative = listOf("hayir", "yok", "almadim", "yanimda degil", "bulunmuyor", "almadim daha")
                 .any { normalized.contains(it) }
-            val positive = listOf("evet", "var", "aldım", "yanımda", "çantamda", "cebimde", "tamam")
+            val positive = listOf("evet", "var", "aldim", "yanimda", "cantamda", "cebimde", "tamam")
                 .any { normalized.contains(it) }
 
             if (negative) {
-                assistantQuestionQueue.clear()
-                val reminder = "Hüseyin amca, yanında hızlı etkili şekerli bir yiyecek olmadan yürüyüşe devam etmene müsade edemem. Lütfen hurma, kesme şeker veya meyve suyu al. İki dakika sonra tekrar soracağım."
-                statusText.text = "Şekerli yiyecek bekleniyor. İki dakika sonra tekrar sorulacak."
+                val reminder = "Hüseyin amca, yanına şekerli bir yiyecek almadan yürüyüşe çıkmana müsaade edemem; yoksa oğlun Ahmet bana çok kızar. Hemen yanına şekerli bir şeyler al. Bir dakika sonra tekrar soracağım."
+                statusText.text = "Şekerli yiyecek bekleniyor; bir dakika sonra tekrar sorulacak."
                 if (speechReady) textToSpeech?.speak(reminder, TextToSpeech.QUEUE_FLUSH, null, "sugar-reminder")
                 assistantHandler.postDelayed({
-                    if (voiceAssistantActive && isWalking) {
-                        assistantQuestionQueue.add("Hüseyin amca, şimdi yanına şekerli bir yiyecek aldın mı?")
-                        askNextAssistantQuestion()
-                    }
-                }, 120000L)
+                    if (voiceAssistantActive && isWalking && !sugarConfirmedForWalk) beginHealthCheck(0)
+                }, 60_000L)
                 return
             }
 
             if (positive) {
-                assistantQuestionQueue.clear()
-                val farewell = "Tamam Hüseyin amca, hayırlı yürüyüşler. Allah'a emanet ol. Gecikme durumunda oğluna haber ver ki seni merak etmesinler."
-                statusText.text = "Şeker kontrolü tamamlandı. Hayırlı yürüyüşler!"
+                sugarConfirmedForWalk = true
+                val farewell = "Hüseyin amca, hayırlı yürüyüşler. Allah'a emanet ol. Yürüyüşün üç saati geçmesin. Üç saat sonra sana kendini nasıl hissettiğini soracağım."
+                statusText.text = "Şekerli yiyecek yanında. Hayırlı yürüyüşler!"
                 if (speechReady) textToSpeech?.speak(farewell, TextToSpeech.QUEUE_FLUSH, null, "walk-farewell")
                 return
             }
 
-            assistantQuestionQueue.add(0, assistantCurrentQuestion)
-            statusText.text = "Yanıt net anlaşılamadı; şekerli yiyecek kontrolü tekrar sorulacak."
-            assistantHandler.postDelayed({ askNextAssistantQuestion() }, 800)
+            statusText.text = "Yanıt net anlaşılamadı; tekrar sorulacak."
+            assistantHandler.postDelayed({ beginHealthCheck(0) }, 1200L)
             return
         }
 
-        val emergencyWords = listOf(
-            "kötü hissediyorum", "kendimi kötü", "iyi hissetmiyorum", "iyi değilim", "çok kötüyüm",
-            "başım dönüyor", "baş dönmesi", "bayıl", "fenalaştım", "çok halsiz", "titriyorum",
-            "soğuk ter", "yardım edin", "yardım et", "gözüm kararıyor", "şekerim düştü", "hipoglisemi"
-        )
-        val positiveSymptomAnswer = assistantCurrentQuestion.contains("baş dönmesi") &&
-            normalized in listOf("evet", "evet var", "var", "biraz", "çok", "hepsi var")
-        if (emergencyWords.any { normalized.contains(it) } || positiveSymptomAnswer) {
-            stopVoiceAssistant()
-            speak("Hüseyin, yürüyüşü hemen durdur ve güvenli bir yere otur. Bilincin açık ve rahatça yutabiliyorsan kendi sağlık planındaki hızlı etkili şekeri kullan. Bilincin bulanıksa veya yutamıyorsan ağızdan yiyecek ya da içecek alma. Belirtiler ağırsa veya geçmiyorsa 112'yi ara. Acil iletişim ekranı açılıyor.")
+        if (assistantCurrentQuestion == "wellbeing") {
+            val feelingGood = listOf("iyiyim", "iyi", "normal", "gayet iyi", "sorun yok", "kendimi iyi")
+                .any { normalized.contains(it) }
+            if (feelingGood) {
+                val reply = "İyi hissetmene sevindim Hüseyin amca. Üç saattir yürüyorsun; artık eve dön ve bir şeyler ye."
+                statusText.text = "Üç saatlik kontrol tamamlandı."
+                if (speechReady) textToSpeech?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "three-hour-good")
+                return
+            }
+            val reply = "Hüseyin amca, kendini iyi hissetmiyorsan yürümeyi hemen bırak ve güvenli bir yere otur. Acil durum butonuna bas. Önce birinci numarayı ara; ulaşamazsan ikinci numarayı ara. Belirtilerin ağırsa veya bilincin bulanıyorsa 112'den acil yardım iste."
+            statusText.text = "Kendini iyi hissetmediğini belirtti; acil yardım ekranı açılıyor."
+            if (speechReady) textToSpeech?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "three-hour-emergency")
             assistantHandler.postDelayed({
-                showEmergencyDialog("Hüseyin kendisini iyi hissetmediğini söyledi.")
-            }, 5000)
+                if (isWalking) showEmergencyDialog("Hüseyin amca üç saatlik kontrolde kendini iyi hissetmediğini söyledi.")
+            }, 7000L)
             return
         }
-
-        val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
-        val key = when {
-            assistantCurrentQuestion.contains("kan şekerin kaç çıktı") -> "morning_glucose"
-            assistantCurrentQuestion.contains("kaç ünite insülin") -> "morning_insulin_units"
-            assistantCurrentQuestion.contains("şekerli bir yiyecek") -> "fast_sugar_available"
-            assistantCurrentQuestion.contains("ölçebildiysen") -> "current_glucose"
-            assistantCurrentQuestion.contains("nasıl hissediyorsun") -> "wellbeing"
-            else -> "other_answer"
-        }
-        prefs.edit()
-            .putString(key, cleanAnswer)
-            .putLong(key + "_time", System.currentTimeMillis())
-            .apply()
-
-        // Walk-start voice answers must also appear in the diabetes history.
-        if (key == "morning_insulin_units") {
-            saveMorningVoiceRecord(prefs.getString("morning_glucose", "").orEmpty(), cleanAnswer)
-        }
-
-        val reply = when {
-            key == "morning_glucose" || key == "current_glucose" ->
-                "Kan şekeri yanıtını not ettim: $cleanAnswer. Ölçüm sonucunu kendi doktorunun belirlediği plana göre değerlendir; ben insülin dozu veya tedavi kararı veremem."
-            key == "morning_insulin_units" ->
-                "Sabah insülin miktarını not ettim: $cleanAnswer. İnsülin dozunu değiştirme; doktorunun verdiği plana uy."
-            key == "fast_sugar_available" && listOf("hayır", "yok", "yanımda değil").any { normalized.contains(it) } ->
-                "Yanında hızlı şeker olmadığını not ettim. Yürüyüşe devam etmeden önce güvenli şekilde hızlı etkili şeker temin et ve sağlık ekibinin önerdiği hazırlık planına uy."
-            key == "fast_sugar_available" ->
-                "Yanında şekerli yiyecek veya içecek olduğunu not ettim. Gerektiğinde kendi sağlık planına göre kullan."
-            key == "wellbeing" ->
-                if (listOf("iyiyim", "iyi", "normal", "gayet iyi", "sorun yok").any { normalized.contains(it) })
-                    "İyi hissetmene sevindim Hüseyin. Kendini takip etmeye devam et; herhangi bir belirti olursa hemen söyle."
-                else
-                    "Nasıl hissettiğini not ettim Hüseyin. Bir rahatsızlık başlarsa yürüyüşü durdurup güvenli bir yere otur ve yardım iste."
-            else -> "Cevabını not ettim Hüseyin. Teşekkür ederim."
-        }
-        statusText.text = "Asistan: $reply"
-        if (speechReady) textToSpeech?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "health-reply")
-        val waitMs = (reply.length * 55L + 900L).coerceAtLeast(2200L)
-        assistantHandler.postDelayed({ askNextAssistantQuestion() }, waitMs)
-    }
 
     private fun saveMorningVoiceRecord(glucoseText: String, unitsText: String) {
         val numberPattern = Regex("\\d+(?:[.,]\\d+)?")
