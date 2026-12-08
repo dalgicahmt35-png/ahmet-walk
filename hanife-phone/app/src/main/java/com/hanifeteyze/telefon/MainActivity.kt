@@ -8,14 +8,10 @@ import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.ContactsContract
-import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.View
@@ -30,7 +26,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private data class Person(val id: String, val name: String, val phone: String, val photoUri: String? = null)
     private lateinit var list: LinearLayout
     private var tts: TextToSpeech? = null
-    private var pendingVideoCall: Person? = null
     private val prefs by lazy { getSharedPreferences("hanife_contacts", MODE_PRIVATE) }
     private val pickerRequest = 701
     private val permissionRequest = 702
@@ -275,55 +270,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } catch (_: Exception) { speak("Telefon araması başlatılamadı.") }
     }
 
-    private fun hasInternet(): Boolean {
-        return try {
-            val cm = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
-            val network = cm.activeNetwork ?: return false
-            val caps = cm.getNetworkCapabilities(network) ?: return false
-            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-        } catch (_: Exception) {
-            false
-        }
-    }
-
     private fun startVideoCall(person: Person) {
-        if (!hasInternet()) {
-            pendingVideoCall = person
-            AlertDialog.Builder(this)
-                .setMessage("WhatsApp görüntülü araması için mobil veri açılsın mı?")
-                .setPositiveButton("Evet") { _, _ ->
-                    speak("Mobil veri ayarları açılıyor. Mobil veriyi açın.")
-                    try {
-                        startActivity(Intent(Settings.ACTION_DATA_USAGE_SETTINGS))
-                    } catch (_: Exception) {
-                        try {
-                            startActivity(Intent(Settings.ACTION_SETTINGS))
-                        } catch (_: Exception) {
-                            speak("Mobil veri ayarları açılamadı.")
-                        }
-                    }
-                }
-                .setNegativeButton("Hayır") { _, _ ->
-                    pendingVideoCall = null
-                    speak("İşlem iptal edildi.")
-                }
-                .setOnCancelListener {
-                    pendingVideoCall = null
-                }
-                .show()
-            return
-        }
+        // Mobil veri ayarlarına yönlendirmeden doğrudan WhatsApp sohbetini aç.
+        // İnternet yoksa bağlantı durumunu WhatsApp kendi içinde gösterir.
         launchWhatsApp(person)
-    }
-
-    override fun onResume() {
-        super.onResume()
-        val p = pendingVideoCall
-        if (p != null && hasInternet()) {
-            pendingVideoCall = null
-            launchWhatsApp(p)
-        }
     }
 
     private fun launchWhatsApp(person: Person) {
