@@ -12,12 +12,14 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.ContactsContract
+import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import java.util.Locale
@@ -271,9 +273,59 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun startVideoCall(person: Person) {
-        // Mobil veri ayarlarına yönlendirmeden doğrudan WhatsApp sohbetini aç.
-        // İnternet yoksa bağlantı durumunu WhatsApp kendi içinde gösterir.
-        launchWhatsApp(person)
+        speak("İnternet açılsın mı?")
+        if (MobileDataAccessibilityService.instance == null) {
+            AlertDialog.Builder(this)
+                .setMessage("Bu özelliğin çalışması için Hanife Teyze Telefon erişilebilirlik iznini bir kez açmalısınız.")
+                .setPositiveButton("İzni aç") { _, _ ->
+                    try {
+                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    } catch (_: Exception) {
+                        speak("Erişilebilirlik ayarları açılamadı.")
+                    }
+                }
+                .setNegativeButton("Vazgeç", null)
+                .show()
+            return
+        }
+
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(16), dp(24), dp(8))
+            gravity = Gravity.CENTER
+        }
+        val prompt = TextView(this).apply {
+            text = "İnternet açılsın mı?\n\nSağa kaydır"
+            textSize = 23f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(25, 52, 82))
+        }
+        panel.addView(prompt, LinearLayout.LayoutParams(-1, -2))
+        val slider = SeekBar(this).apply {
+            max = 100
+            progress = 0
+        }
+        panel.addView(slider, LinearLayout.LayoutParams(-1, dp(72)))
+        val dialog = AlertDialog.Builder(this)
+            .setView(panel)
+            .setNegativeButton("İptal") { _, _ -> speak("İşlem iptal edildi.") }
+            .create()
+        var submitted = false
+        slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser && progress >= 95 && !submitted) {
+                    submitted = true
+                    dialog.dismiss()
+                    speak("Mobil veri açılıyor. WhatsApp hazırlanıyor.")
+                    MobileDataAccessibilityService.instance?.enableDataThenOpenWhatsApp(person)
+                }
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                if (!submitted) slider.progress = 0
+            }
+        })
+        dialog.show()
     }
 
     private fun launchWhatsApp(person: Person) {
