@@ -1674,6 +1674,7 @@ class MainActivity : Activity() {
             }, 7000L)
             return
         }
+    }
 
     private fun saveMorningVoiceRecord(glucoseText: String, unitsText: String) {
         val numberPattern = Regex("\\d+(?:[.,]\\d+)?")
