@@ -96,6 +96,7 @@ class MainActivity : Activity() {
     private var assistantCurrentQuestion = ""
     private var sugarConfirmedForWalk = false
     private var threeHourCheckDone = false
+    private var pendingCallFallback = false
 
     private val automaticMapUpdater = object : Runnable {
         override fun run() {
@@ -612,7 +613,7 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(22, 105, 65))
         })
         healthCard.addView(TextView(this).apply {
-            text = "Başlangıçta sağlık soruları; 60, 105, 135, 165 ve 180. dakikalarda otomatik kontrol."
+            text = "Yürüyüş öncesi şeker kontrolü ve üç saat sonra sağlık kontrolü."
             textSize = 11f
             setTextColor(Color.DKGRAY)
             setPadding(0, dp(5), 0, 0)
