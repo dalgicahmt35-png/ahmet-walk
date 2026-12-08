@@ -85,60 +85,115 @@ class OfflineSetupActivity : Activity() {
     }
 
     private fun downloadVoiceModel() {
-        if (!OfflineSpeechEngine.isInstalled(this)) {
-            status.text = "Türkçe ses modeli indiriliyor..."
-            progress.progress = 0
-            Thread {
-                val zip = File(cacheDir, "vosk-tr.zip")
-                val temp = File(filesDir, "vosk-model-extract")
-                try {
-                    val connection = URL("https://alphacephei.com/vosk/models/vosk-model-small-tr-0.3.zip").openConnection() as HttpURLConnection
-                    connection.connectTimeout = 20000
-                    connection.readTimeout = 60000
-                    connection.connect()
-                    val total = connection.contentLength
-                    connection.inputStream.use { input ->
-                        FileOutputStream(zip).use { output ->
-                            val buffer = ByteArray(8192)
-                            var count: Int
-                            var done = 0
-                            while (input.read(buffer).also { count = it } >= 0) {
-                                output.write(buffer, 0, count)
-                                done += count
-                                if (total > 0) {
-                                    val pct = (done * 100 / total).coerceIn(0,100)
-                                    handler.post { progress.progress = pct; status.text = "Türkçe model indiriliyor: %$pct" }
+        if (OfflineSpeechEngine.isInstalled(this)) {
+            status.text = "Türkçe çevrimdışı ses modeli zaten hazır."
+            progress.progress = 100
+            return
+        }
+        status.text = "Türkçe ses modeli indiriliyor..."
+        progress.progress = 0
+        Thread {
+            val zip = File(cacheDir, "vosk-tr.zip")
+            val temp = File(filesDir, "vosk-model-extract")
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL("https://alphacephei.com/vosk/models/vosk-model-small-tr-0.3.zip").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 30000
+                    readTimeout = 120000
+                    instanceFollowRedirects = true
+                    requestMethod = "GET"
+                    connect()
+                }
+                val response = connection.responseCode
+                if (response !in 200..299) throw IllegalStateException("Sunucu indirme hatası: HTTP $response")
+                val total = connection.contentLengthLong
+                var done = 0L
+                connection.inputStream.use { input ->
+                    FileOutputStream(zip).use { output ->
+                        val buffer = ByteArray(16384)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            if (count == 0) continue
+                            output.write(buffer, 0, count)
+                            done += count
+                            if (total > 0L) {
+                                val pct = ((done * 98L) / total).toInt().coerceIn(0, 98)
+                                handler.post {
+                                    progress.progress = pct
+                                    status.text = "Türkçe model indiriliyor: %$pct"
+                                }
+                            } else {
+                                handler.post { status.text = "Türkçe model indiriliyor: ${done / (1024 * 1024)} MB" }
+                            }
+                        }
+                        output.fd.sync()
+                    }
+                }
+                if (!zip.exists() || zip.length() < 1024L * 1024L) {
+                    throw IllegalStateException("İndirilen ZIP dosyası eksik veya çok küçük.")
+                }
+
+                handler.post {
+                    progress.progress = 99
+                    status.text = "İndirme tamamlandı. Model dosyaları açılıyor; bu işlem birkaç dakika sürebilir. Uygulamayı kapatma."
+                }
+                if (temp.exists()) temp.deleteRecursively()
+                if (!temp.mkdirs()) throw IllegalStateException("Geçici model klasörü oluşturulamadı.")
+
+                var extractedFiles = 0
+                ZipInputStream(zip.inputStream().buffered()).use { zis ->
+                    var entry = zis.nextEntry
+                    while (entry != null) {
+                        val name = entry.name.substringAfter('/', entry.name)
+                        if (name.isNotBlank()) {
+                            val out = File(temp, name)
+                            if (entry.isDirectory) {
+                                if (!out.exists() && !out.mkdirs()) throw IllegalStateException("Klasör açılamadı: $name")
+                            } else {
+                                out.parentFile?.mkdirs()
+                                FileOutputStream(out).use { stream -> zis.copyTo(stream) }
+                                extractedFiles++
+                                if (extractedFiles % 8 == 0) {
+                                    val filesNow = extractedFiles
+                                    handler.post {
+                                        progress.progress = 99
+                                        status.text = "Model dosyaları açılıyor... ($filesNow dosya)"
+                                    }
                                 }
                             }
                         }
+                        zis.closeEntry()
+                        entry = zis.nextEntry
                     }
-                    if (temp.exists()) temp.deleteRecursively()
-                    temp.mkdirs()
-                    ZipInputStream(zip.inputStream().buffered()).use { zis ->
-                        var entry = zis.nextEntry
-                        while (entry != null) {
-                            val name = entry.name.substringAfter('/', entry.name)
-                            if (name.isNotBlank()) {
-                                val out = File(temp, name)
-                                if (entry.isDirectory) out.mkdirs() else {
-                                    out.parentFile?.mkdirs()
-                                    FileOutputStream(out).use { stream -> zis.copyTo(stream) }
-                                }
-                            }
-                            zis.closeEntry()
-                            entry = zis.nextEntry
-                        }
-                    }
-                    val target = OfflineSpeechEngine.modelDirectory(this)
-                    if (target.exists()) target.deleteRecursively()
-                    if (!temp.renameTo(target)) throw IllegalStateException("Model dosyaları yerleştirilemedi.")
-                    zip.delete()
-                    handler.post { progress.progress = 100; status.text = "Türkçe çevrimdışı ses modeli hazır."; OfflineSpeechEngine.initialize(this, {}, { status.text = it }) }
-                } catch (e: Exception) {
-                    handler.post { status.text = "Ses modeli indirilemedi: ${e.message}" }
-                } finally { zip.delete(); temp.deleteRecursively() }
-            }.start()
-        } else status.text = "Türkçe çevrimdışı ses modeli zaten hazır."
+                }
+
+                val hasModel = File(temp, "conf/model.conf").exists() || File(temp, "am/final.mdl").exists()
+                if (!hasModel) throw IllegalStateException("Model arşivi açıldı ancak gerekli model dosyaları bulunamadı.")
+                val target = OfflineSpeechEngine.modelDirectory(this)
+                if (target.exists()) target.deleteRecursively()
+                if (!temp.renameTo(target)) throw IllegalStateException("Model dosyaları telefona yerleştirilemedi.")
+                if (!OfflineSpeechEngine.isInstalled(this)) throw IllegalStateException("Model kurulumu doğrulanamadı.")
+                zip.delete()
+                handler.post {
+                    progress.progress = 100
+                    status.text = "Türkçe ses modeli indirildi ve kuruldu. Yükleniyor..."
+                    OfflineSpeechEngine.initialize(this, {
+                        status.text = "Türkçe çevrimdışı ses modeli hazır."
+                    }, {
+                        status.text = "Model indirildi ancak açılamadı: $it"
+                    })
+                }
+            } catch (e: Exception) {
+                handler.post {
+                    status.text = "Ses modeli indirilemedi: ${e.message ?: "Bilinmeyen hata"}. İnternet bağlantısını kontrol edip tekrar deneyin."
+                }
+            } finally {
+                connection?.disconnect()
+                zip.delete()
+                temp.deleteRecursively()
+            }
+        }.start()
     }
 
     private fun downloadIstanbulMap() {
