@@ -5,6 +5,7 @@
     </queries>
     
 <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -22,6 +23,7 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
+        <activity android:name=".OfflineSetupActivity" android:exported="false" />
         <activity android:name=".ScheduledDiabetesActivity" android:exported="false" />
         <activity android:name=".VoiceDiabetesEntryActivity" android:exported="false" />
         <activity android:name=".DailyReportActivity" android:exported="false" />
