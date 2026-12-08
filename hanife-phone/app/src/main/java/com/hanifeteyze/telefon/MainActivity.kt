@@ -190,13 +190,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 } catch (_: Exception) {}
                 contentDescription = person.name
-                setOnClickListener { speak(person.name) }
+                setOnClickListener { speak("${person.name}. ${person.name} kişisini aramak üzeresiniz.") }
                 setOnLongClickListener {
                     choosePhoto(person.id)
                     true
                 }
             }
-            card.addView(photo, LinearLayout.LayoutParams(dp(184), dp(184)))
+            card.addView(photo, LinearLayout.LayoutParams(-1, dp(368)))
             val photoHint = TextView(this).apply {
                 text = "📷 Fotoğraf ekle"
                 textSize = 12f
@@ -212,6 +212,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 gravity = Gravity.CENTER
                 setTextColor(Color.rgb(25, 52, 82))
                 maxLines = 2
+                setOnClickListener { speak("${person.name}. ${person.name} kişisini aramak üzeresiniz.") }
                 setPadding(0, dp(2), 0, dp(8))
             }
             card.addView(name, LinearLayout.LayoutParams(-1, -2))
@@ -268,7 +269,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), permissionRequest)
             return
         }
-        speak("${person.name} aranıyor.")
+        speak("${person.name} kişisini arıyorsunuz.")
         try {
             startActivity(Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(person.phone))))
         } catch (_: Exception) { speak("Telefon araması başlatılamadı.") }
@@ -294,7 +295,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .setPositiveButton("Evet") { _, _ ->
                     speak("Mobil veri ayarları açılıyor. Mobil veriyi açın.")
                     try {
-                        startActivity(Intent(Settings.ACTION_DATA_ROAMING_SETTINGS))
+                        startActivity(Intent(Settings.ACTION_DATA_USAGE_SETTINGS))
                     } catch (_: Exception) {
                         try {
                             startActivity(Intent(Settings.ACTION_SETTINGS))
@@ -335,7 +336,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setPackage("com.whatsapp")
             }
             startActivity(intent)
-            speak("${person.name} için WhatsApp açıldı. Görüntülü arama düğmesine dokunun.")
+            speak("${person.name} kişisinin WhatsApp sohbeti açıldı. Görüntülü arama için kamera düğmesine dokunun.")
         } catch (_: Exception) { speak("WhatsApp açılamadı. Telefonda WhatsApp kurulu olmayabilir.") }
     }
 
