@@ -380,17 +380,12 @@ class MainActivity : Activity() {
                 checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
                 statusText.text = "Konum izni verilirse bulunduğun yere dönebilirim."
             } else {
-                LocationServices.getFusedLocationProviderClient(this)
-                    .getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, CancellationTokenSource().token)
-                    .addOnSuccessListener { location ->
-                        if (location != null) {
-                            mapLibreMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(
-                                LatLng(location.latitude, location.longitude), 16.0
-                            ))
-                        } else {
-                            statusText.text = "Konum alınamadı. GPS'i açıp tekrar dene."
-                        }
-                    }
+                val saved = latestOfflineGpsPoint()
+                if (saved != null) {
+                    mapLibreMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(saved, 16.0))
+                } else {
+                    statusText.text = "Henüz GPS noktası yok. GPS'i açıp açık alanda birkaç saniye bekle."
+                }
             }
         })
 
@@ -1403,41 +1398,23 @@ class MainActivity : Activity() {
     }
 
 
-    private fun moveMapToCurrentLocation() {
-        val fineGranted = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        val coarseGranted = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        if (!fineGranted && !coarseGranted) return
-
-        try {
-            val client = LocationServices.getFusedLocationProviderClient(this)
-            client.getCurrentLocation(
-                if (fineGranted) Priority.PRIORITY_HIGH_ACCURACY else Priority.PRIORITY_BALANCED_POWER_ACCURACY,
-                CancellationTokenSource().token
-            ).addOnSuccessListener { location ->
-                if (location != null && mapLibreMap != null) {
-                    mapLibreMap?.animateCamera(
-                        CameraUpdateFactory.newLatLngZoom(
-                            LatLng(location.latitude, location.longitude), 16.0
-                        ),
-                        900
-                    )
-                } else {
-                    client.lastLocation.addOnSuccessListener { last ->
-                        if (last != null && mapLibreMap != null) {
-                            mapLibreMap?.animateCamera(
-                                CameraUpdateFactory.newLatLngZoom(
-                                    LatLng(last.latitude, last.longitude), 16.0
-                                ),
-                                900
-                            )
-                        }
-                    }
-                }
+    private fun latestOfflineGpsPoint(): LatLng? {
+        return try {
+            val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
+            val points = JSONArray(prefs.getString("route_points", "[]"))
+            if (points.length() == 0) null else {
+                val last = points.getJSONObject(points.length() - 1)
+                LatLng(last.getDouble("lat"), last.getDouble("lon"))
             }
-        } catch (_: SecurityException) {
-            statusText.text = "Haritayı bulunduğun yere taşımak için konum izni gerekli."
-        } catch (e: Exception) {
-            statusText.text = "Mevcut konum alınamadı. GPS'i açıp tekrar dene."
+        } catch (_: Exception) { null }
+    }
+
+    private fun moveMapToCurrentLocation() {
+        // Konum kaydı GPS_PROVIDER ile yerel olarak yapılıyor; harita da son kaydedilen
+        // koordinata taşınır. Böylece bu işlem Google Play Hizmetleri veya internet istemez.
+        val point = latestOfflineGpsPoint()
+        if (point != null) {
+            mapLibreMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(point, 16.0), 900)
         }
     }
 
