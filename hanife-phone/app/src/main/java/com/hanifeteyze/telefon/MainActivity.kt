@@ -2,6 +2,7 @@ package com.hanifeteyze.telefon
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
@@ -167,15 +168,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun renderPeople() {
         list.removeAllViews()
         people().forEach { person ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(4), dp(7), dp(4), dp(7))
-                background = rounded(Color.WHITE, dp(16))
-            }
-            val identity = LinearLayout(this).apply {
+            val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
+                setPadding(dp(8), dp(10), dp(8), dp(10))
+                background = rounded(Color.WHITE, dp(16))
             }
             val photo = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
@@ -185,65 +182,56 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 try {
                     if (person.photoUri == null) {
-                    val uri = Uri.withAppendedPath(
-                        ContactsContract.Contacts.CONTENT_URI.buildUpon().appendPath(person.id).build(),
-                        ContactsContract.Contacts.Photo.CONTENT_DIRECTORY
-                    )
-                    contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it)?.let(::setImageBitmap) }
+                        val uri = Uri.withAppendedPath(
+                            ContactsContract.Contacts.CONTENT_URI.buildUpon().appendPath(person.id).build(),
+                            ContactsContract.Contacts.Photo.CONTENT_DIRECTORY
+                        )
+                        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it)?.let(::setImageBitmap) }
                     }
                 } catch (_: Exception) {}
+                contentDescription = person.name
                 setOnClickListener { speak(person.name) }
                 setOnLongClickListener {
-                    pendingPhotoPersonId = person.id
-                    val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "image/*"
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-                    }
-                    startActivityForResult(pick, photoPickerRequest)
+                    choosePhoto(person.id)
                     true
                 }
             }
-            identity.addView(photo, LinearLayout.LayoutParams(dp(92), dp(92)))
+            card.addView(photo, LinearLayout.LayoutParams(dp(184), dp(184)))
             val photoHint = TextView(this).apply {
                 text = "📷 Fotoğraf ekle"
-                textSize = 10f
+                textSize = 12f
                 gravity = Gravity.CENTER
                 setTextColor(Color.DKGRAY)
-                setOnClickListener {
-                    pendingPhotoPersonId = person.id
-                    val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "image/*"
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-                    }
-                    startActivityForResult(pick, photoPickerRequest)
-                }
+                setPadding(0, dp(5), 0, dp(3))
+                setOnClickListener { choosePhoto(person.id) }
             }
-            identity.addView(photoHint, LinearLayout.LayoutParams(dp(104), -2))
+            card.addView(photoHint, LinearLayout.LayoutParams(-1, -2))
             val name = TextView(this).apply {
                 text = person.name
-                textSize = 15f
+                textSize = 18f
                 gravity = Gravity.CENTER
                 setTextColor(Color.rgb(25, 52, 82))
                 maxLines = 2
+                setPadding(0, dp(2), 0, dp(8))
             }
-            identity.addView(name, LinearLayout.LayoutParams(dp(104), -2))
-            row.addView(identity, LinearLayout.LayoutParams(dp(106), -2))
+            card.addView(name, LinearLayout.LayoutParams(-1, -2))
 
+            val actions = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
             val call = TextView(this).apply {
                 text = "☎"
-                textSize = 38f
+                textSize = 19f
                 gravity = Gravity.CENTER
                 setTextColor(Color.WHITE)
                 background = rounded(Color.rgb(22, 151, 76), dp(16))
                 contentDescription = "Telefonla ara"
                 setOnClickListener { makePhoneCall(person) }
             }
-            row.addView(call, LinearLayout.LayoutParams(0, dp(92), 1f).apply {
-                marginStart = dp(4); marginEnd = dp(4)
+            actions.addView(call, LinearLayout.LayoutParams(0, dp(68), 1f).apply {
+                marginEnd = dp(5)
             })
-
             val video = TextView(this).apply {
                 text = "📹"
                 textSize = 38f
@@ -253,12 +241,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 contentDescription = "WhatsApp görüntülü ara"
                 setOnClickListener { startVideoCall(person) }
             }
-            row.addView(video, LinearLayout.LayoutParams(dp(92), dp(92)))
-            list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+            actions.addView(video, LinearLayout.LayoutParams(0, dp(68), 1f).apply {
+                marginStart = dp(5)
+            })
+            card.addView(actions, LinearLayout.LayoutParams(-1, -2))
+            list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
         }
         if (people().isEmpty()) {
             speak("Aranacak kişileri eklemek için üstteki artı işaretine dokunun.")
         }
+    }
+
+    private fun choosePhoto(personId: String) {
+        pendingPhotoPersonId = personId
+        val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivityForResult(pick, photoPickerRequest)
     }
 
     private fun makePhoneCall(person: Person) {
@@ -288,13 +289,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun startVideoCall(person: Person) {
         if (!hasInternet()) {
             pendingVideoCall = person
-            speak("Görüntülü arama için internet gerekli. Açılan ekrandan Wi-Fi veya mobil veriyi açın. Bağlantı gelince WhatsApp açılacak.")
-            try {
-                if (Build.VERSION.SDK_INT >= 29) startActivity(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY))
-                else startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS))
-            } catch (_: Exception) {
-                startActivity(Intent(Settings.ACTION_SETTINGS))
-            }
+            AlertDialog.Builder(this)
+                .setMessage("WhatsApp görüntülü araması için mobil veri açılsın mı?")
+                .setPositiveButton("Evet") { _, _ ->
+                    speak("Mobil veri ayarları açılıyor. Mobil veriyi açın.")
+                    try {
+                        startActivity(Intent(Settings.ACTION_DATA_ROAMING_SETTINGS))
+                    } catch (_: Exception) {
+                        try {
+                            startActivity(Intent(Settings.ACTION_SETTINGS))
+                        } catch (_: Exception) {
+                            speak("Mobil veri ayarları açılamadı.")
+                        }
+                    }
+                }
+                .setNegativeButton("Hayır") { _, _ ->
+                    pendingVideoCall = null
+                    speak("İşlem iptal edildi.")
+                }
+                .setOnCancelListener {
+                    pendingVideoCall = null
+                }
+                .show()
             return
         }
         launchWhatsApp(person)
