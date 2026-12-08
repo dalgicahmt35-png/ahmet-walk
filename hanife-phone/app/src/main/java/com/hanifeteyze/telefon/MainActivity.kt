@@ -206,7 +206,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             identity.addView(photo, LinearLayout.LayoutParams(dp(92), dp(92)))
             val photoHint = TextView(this).apply {
-                text = "Fotoğraf için basılı tut"
+                text = "📷 Fotoğraf ekle"
                 textSize = 10f
                 gravity = Gravity.CENTER
                 setTextColor(Color.DKGRAY)
