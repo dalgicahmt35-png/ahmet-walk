@@ -15,17 +15,34 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import android.speech.SpeechRecognizer
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
+import android.os.Handler
+import android.os.Looper
+import org.json.JSONObject
+import org.vosk.Model
+import org.vosk.Recognizer
+import org.vosk.android.SpeechService
+import org.vosk.android.RecognitionListener as VoskRecognitionListener
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.zip.ZipInputStream
+import java.util.concurrent.Executors
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import java.text.Normalizer
 import java.util.Locale
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
-    private var speechRecognizer: SpeechRecognizer? = null
+    private var speechService: SpeechService? = null
+    private var voskModel: Model? = null
     private var listening = false
+    private var handledUtterance = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val downloadExecutor = Executors.newSingleThreadExecutor()
+    private val modelUrl = "https://huggingface.co/localstack/vosk-models/resolve/main/vosk-model-small-tr-0.3.zip"
+    private val modelFolder = "vosk-model-small-tr-0.3"
     private var tts: TextToSpeech? = null
     private var transcriptView: TextView? = null
     private var statusView: TextView? = null
@@ -139,14 +156,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         watchCalls()
         assistantRunning = true
-        awaitingConfirmation = false
-        awaitingCallApproval = false
-        pendingContact = null
-        waitingForName = true
-        transcriptView?.text = "Sizi dinlemeye hazırlanıyorum…"
-        say("Hanife Teyzem, kimi aramak istersin?") {
-            startListening()
-        }
+        transcriptView?.text = "Türkçe ses modeli kontrol ediliyor…"
+        ensureModelAndStart()
     }
 
     private fun say(message: String, then: (() -> Unit)? = null) {
@@ -175,62 +186,153 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun startListening() {
         if (!assistantRunning || isFinishing || callActive || listening) return
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            setStatus("Bu telefonda ses tanıma hizmeti bulunamadı.")
-            say("Ses tanıma hizmeti bulunamadı. Lütfen Google uygulamasını etkinleştirin.")
+        val model = voskModel ?: run { setStatus("Türkçe ses modeli hazır değil."); return }
+        try {
+            val recognizer = Recognizer(model, 16000.0f)
+            val service = SpeechService(recognizer, 16000.0f)
+            speechService = service
+            handledUtterance = false
+            listening = true
+            setStatus("Dinliyorum… İnternet gerekmiyor.")
+            service.startListening(object : VoskRecognitionListener {
+                override fun onPartialResult(hypothesis: String?) {
+                    val text = parseVoskText(hypothesis)
+                    if (text.isNotBlank()) setStatus("Duyuyorum: $text")
+                }
+                override fun onResult(hypothesis: String?) { deliverVoskResult(hypothesis) }
+                override fun onFinalResult(hypothesis: String?) { deliverVoskResult(hypothesis) }
+                override fun onError(exception: Exception?) {
+                    listening = false
+                    releaseSpeechService()
+                    if (assistantRunning && waitingForName && !isFinishing) askAgain()
+                }
+                override fun onTimeout() {
+                    listening = false
+                    releaseSpeechService()
+                    if (assistantRunning && waitingForName && !isFinishing) askAgain()
+                }
+            }, 12000)
+        } catch (_: Exception) {
+            listening = false
+            setStatus("Mikrofon başlatılamadı. Tekrar deneyin.")
+            say("Mikrofonu başlatamadım. Lütfen tekrar deneyelim.")
+        }
+    }
+
+    private fun parseVoskText(json: String?): String {
+        if (json.isNullOrBlank()) return ""
+        return try { JSONObject(json).optString("text", "").trim() } catch (_: Exception) { "" }
+    }
+
+    private fun deliverVoskResult(json: String?) {
+        if (handledUtterance || !assistantRunning || !waitingForName) return
+        val spoken = parseVoskText(json)
+        if (spoken.isBlank()) return
+        handledUtterance = true
+        listening = false
+        releaseSpeechService()
+        processRecognizedText(spoken)
+    }
+
+    private fun releaseSpeechService() {
+        val service = speechService
+        speechService = null
+        try { service?.cancel(); service?.shutdown() } catch (_: Exception) {}
+    }
+
+    private fun ensureModelAndStart() {
+        if (voskModel != null) { beginNamePrompt(); return }
+        val directory = File(filesDir, modelFolder)
+        if (File(directory, "am/final.mdl").exists()) {
+            setStatus("Türkçe ses modeli yükleniyor…")
+            downloadExecutor.execute {
+                try {
+                    val loaded = Model(directory.absolutePath)
+                    mainHandler.post {
+                        voskModel = loaded
+                        if (assistantRunning && !isFinishing) beginNamePrompt()
+                    }
+                } catch (_: Exception) {
+                    mainHandler.post { setStatus("Model açılamadı. Yeşil düğmeye tekrar basın.") }
+                }
+            }
             return
         }
-        try {
-            val recognizer = speechRecognizer ?: run {
-                val created = if (android.os.Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
-                    SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
-                } else SpeechRecognizer.createSpeechRecognizer(this)
-                created.setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) { listening = true; setStatus("Dinliyorum… Türkçe çevrimdışı tanıma tercih ediliyor.") }
-                    override fun onBeginningOfSpeech() { setStatus("Sizi dinliyorum…") }
-                    override fun onRmsChanged(rmsdB: Float) {}
-                    override fun onBufferReceived(buffer: ByteArray?) {}
-                    override fun onEndOfSpeech() { setStatus("Söyledikleriniz değerlendiriliyor…") }
-                    override fun onError(error: Int) {
-                        listening = false
-                        if (!assistantRunning || isFinishing) return
-                        val msg = when (error) {
-                            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
-                            SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE, SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ->
-                                "Çevrimdışı Türkçe dil paketi bulunamadı. Google ses ayarlarından Türkçeyi indirin."
-                            SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Söylediğinizi anlayamadım."
-                            else -> "Ses tanıma hatası ($error)."
+        setStatus("Türkçe ses modeli indiriliyor. Yaklaşık 37 MB…")
+        downloadExecutor.execute {
+            val zipFile = File(cacheDir, "vosk-tr-model.zip")
+            try {
+                val connection = (URL(modelUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 20000
+                    readTimeout = 30000
+                    instanceFollowRedirects = true
+                }
+                connection.connect()
+                if (connection.responseCode !in 200..299) throw java.io.IOException("Model sunucusuna ulaşılamadı")
+                val total = connection.contentLengthLong
+                BufferedInputStream(connection.inputStream).use { input ->
+                    FileOutputStream(zipFile).use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var count: Int
+                        var downloaded = 0L
+                        while (input.read(buffer).also { count = it } != -1) {
+                            output.write(buffer, 0, count)
+                            downloaded += count
+                            if (downloaded % (1024 * 1024) < buffer.size) {
+                                val percent = if (total > 0) (downloaded * 100 / total).toInt() else -1
+                                mainHandler.post { if (!isFinishing) setStatus(if (percent >= 0) "Türkçe model indiriliyor: %$percent" else "Türkçe model indiriliyor…") }
+                            }
                         }
-                        setStatus(msg)
-                        if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) askAgain() else say(msg)
                     }
-                    override fun onResults(results: Bundle?) {
-                        listening = false
-                        val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        val spoken = matches?.firstOrNull()?.trim().orEmpty()
-                        if (assistantRunning && waitingForName && spoken.isNotBlank()) processRecognizedText(spoken, matches?.drop(1) ?: emptyList())
-                        else if (assistantRunning && waitingForName) askAgain()
+                }
+                connection.disconnect()
+                ZipInputStream(BufferedInputStream(zipFile.inputStream())).use { zip ->
+                    var entry = zip.nextEntry
+                    while (entry != null) {
+                        val out = File(filesDir, entry.name).canonicalFile
+                        if (!out.path.startsWith(filesDir.canonicalPath + File.separator)) throw java.io.IOException("Geçersiz model arşivi")
+                        if (entry.isDirectory) out.mkdirs() else {
+                            out.parentFile?.mkdirs()
+                            FileOutputStream(out).use { output ->
+                                val buffer = ByteArray(64 * 1024)
+                                var n: Int
+                                while (zip.read(buffer).also { n = it } != -1) output.write(buffer, 0, n)
+                            }
+                        }
+                        zip.closeEntry()
+                        entry = zip.nextEntry
                     }
-                    override fun onPartialResults(partialResults: Bundle?) {}
-                    override fun onEvent(eventType: Int, params: Bundle?) {}
-                })
-                speechRecognizer = created
-                created
+                }
+                zipFile.delete()
+                if (!File(directory, "am/final.mdl").exists()) throw java.io.IOException("İndirilen model eksik")
+                val loaded = Model(directory.absolutePath)
+                mainHandler.post {
+                    voskModel = loaded
+                    if (!isFinishing && assistantRunning) {
+                        setStatus("Türkçe ses modeli hazır. Bundan sonra çevrimdışı çalışabilir.")
+                        beginNamePrompt()
+                    }
+                }
+            } catch (_: Exception) {
+                zipFile.delete()
+                mainHandler.post {
+                    if (!isFinishing) {
+                        setStatus("Model indirilemedi: interneti kontrol edip tekrar deneyin.")
+                        Toast.makeText(this, "Türkçe model indirilemedi. İnternet bağlantısını kontrol edin.", Toast.LENGTH_LONG).show()
+                    }
+                }
             }
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "tr-TR")
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
-            }
-            setStatus("Türkçe ses tanıma başlatılıyor…")
-            recognizer.startListening(intent)
-        } catch (e: Exception) {
-            listening = false
-            setStatus("Ses tanıma başlatılamadı: ${e.message}")
         }
+    }
+
+    private fun beginNamePrompt() {
+        if (!assistantRunning || isFinishing) return
+        awaitingConfirmation = false
+        awaitingCallApproval = false
+        pendingContact = null
+        waitingForName = true
+        transcriptView?.text = "Konuşmanız burada görünecek."
+        say("Hanife Teyzem, kimi aramak istersin?") { startListening() }
     }
 
     private fun processRecognizedText(text: String, alternatives: List<String> = emptyList()) {
@@ -497,8 +599,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tts?.stop()
         tts?.shutdown()
         tts = null
-        try { speechRecognizer?.cancel(); speechRecognizer?.destroy() } catch (_: Exception) {}
-        speechRecognizer = null
+        releaseSpeechService()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -506,7 +607,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (requestCode == 71) {
             if (needed.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) {
                 watchCalls()
-                Toast.makeText(this, "Kurulum tamamlandı. Türkçe çevrimdışı konuşma paketini Google ses ayarlarından indirmeniz gerekir.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Kurulum tamamlandı. İlk kullanımda internetten Türkçe ses modeli indirilecek.", Toast.LENGTH_LONG).show()
             } else {
                 Toast.makeText(this, "İzinler eksik. Uygulamanın çalışması için izinleri kabul edin.", Toast.LENGTH_LONG).show()
             }
@@ -515,6 +616,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         stopAssistant()
+        try { voskModel?.close() } catch (_: Exception) {}
+        voskModel = null
+        downloadExecutor.shutdownNow()
         super.onDestroy()
     }
 }
