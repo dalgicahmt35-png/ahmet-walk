@@ -2,8 +2,6 @@ package com.hanifeteyze.telefon
 
 import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
-import android.app.Dialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
@@ -13,17 +11,15 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.ContactsContract
-import android.provider.Settings
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.view.Gravity
 import android.view.View
-import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.SeekBar
 import android.widget.TextView
-import android.widget.Toast
 import java.util.Locale
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
@@ -36,6 +32,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val photoPickerRequest = 703
     private var pendingPhotoPersonId: String? = null
     private var pendingCall: Person? = null
+    private var activeCallButton: View? = null
+    private var pendingRevealButton: View? = null
+    private var pendingRevealUtteranceId: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -173,6 +172,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setPadding(dp(8), dp(10), dp(8), dp(10))
                 background = rounded(Color.WHITE, dp(16))
             }
+            val photoFrame = FrameLayout(this)
             val photo = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 setImageResource(android.R.drawable.sym_def_app_icon)
@@ -189,13 +189,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 } catch (_: Exception) {}
                 contentDescription = person.name
-                setOnClickListener { showContactActions(person) }
-                setOnLongClickListener {
-                    choosePhoto(person.id)
-                    true
+            }
+            val callButton = TextView(this).apply {
+                text = "☎"
+                textSize = 29f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                background = rounded(Color.rgb(22, 151, 76), dp(12))
+                contentDescription = "${person.name} kişisini telefonla ara"
+                visibility = View.GONE
+                elevation = dp(8).toFloat()
+                setOnClickListener {
+                    visibility = View.GONE
+                    if (activeCallButton === this) activeCallButton = null
+                    pendingRevealButton = null
+                    pendingRevealUtteranceId = null
+                    makePhoneCall(person)
                 }
             }
-            card.addView(photo, LinearLayout.LayoutParams(-1, dp(368)))
+            photo.setOnClickListener { announceContactForCall(person, callButton) }
+            photo.setOnLongClickListener {
+                choosePhoto(person.id)
+                true
+            }
+            photoFrame.addView(photo, FrameLayout.LayoutParams(-1, dp(368)))
+            photoFrame.addView(callButton, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.BOTTOM or Gravity.END).apply {
+                rightMargin = dp(10)
+                bottomMargin = dp(10)
+            })
+            card.addView(photoFrame, LinearLayout.LayoutParams(-1, dp(368)))
             val photoHint = TextView(this).apply {
                 text = "📷 Fotoğraf ekle"
                 textSize = 12f
@@ -223,100 +245,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun showContactActions(person: Person) {
-        val dialog = Dialog(this)
-        val screen = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            setBackgroundColor(Color.rgb(242, 246, 250))
-        }
-
-        val topBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val topSpacer = View(this)
-        topBar.addView(topSpacer, LinearLayout.LayoutParams(0, dp(56), 1f))
-        val back = TextView(this).apply {
-            text = "←"
-            textSize = 36f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = rounded(Color.rgb(24, 76, 126), dp(12))
-            contentDescription = "Geri dön"
-            setOnClickListener { dialog.dismiss() }
-        }
-        topBar.addView(back, LinearLayout.LayoutParams(dp(64), dp(56)))
-        screen.addView(topBar, LinearLayout.LayoutParams(-1, dp(56)).apply {
-            bottomMargin = dp(6)
-        })
-
-        val photo = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            setImageResource(android.R.drawable.sym_def_app_icon)
-            person.photoUri?.let { saved ->
-                try { setImageURI(Uri.parse(saved)) } catch (_: Exception) {}
-            }
-            try {
-                if (person.photoUri == null) {
-                    val uri = Uri.withAppendedPath(
-                        ContactsContract.Contacts.CONTENT_URI.buildUpon().appendPath(person.id).build(),
-                        ContactsContract.Contacts.Photo.CONTENT_DIRECTORY
-                    )
-                    contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it)?.let(::setImageBitmap) }
-                }
-            } catch (_: Exception) {}
-            contentDescription = person.name
-        }
-        screen.addView(photo, LinearLayout.LayoutParams(-1, 0, 1f))
-
-        val name = TextView(this).apply {
-            text = person.name
-            textSize = 25f
-            gravity = Gravity.CENTER
-            setTextColor(Color.rgb(25, 52, 82))
-            setPadding(dp(4), dp(8), dp(4), dp(8))
-        }
-        screen.addView(name, LinearLayout.LayoutParams(-1, dp(58)))
-
-        val call = TextView(this).apply {
-            text = "☎\\nTELEFONLA ARA"
-            textSize = 27f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = rounded(Color.rgb(22, 151, 76), dp(14))
-            contentDescription = "Telefonla ara"
-            setOnClickListener {
-                dialog.dismiss()
-                makePhoneCall(person)
-            }
-        }
-        screen.addView(call, LinearLayout.LayoutParams(-1, 0, 1f).apply {
-            topMargin = dp(8)
-            bottomMargin = dp(8)
-        })
-
-        val video = TextView(this).apply {
-            text = "📹\\nWHATSAPP GÖRÜNTÜLÜ ARA"
-            textSize = 23f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = rounded(Color.rgb(37, 211, 102), dp(14))
-            contentDescription = "WhatsApp görüntülü ara"
-            setOnClickListener {
-                dialog.dismiss()
-                startVideoCall(person)
-            }
-        }
-        screen.addView(video, LinearLayout.LayoutParams(-1, 0, 1f))
-
-        dialog.setContentView(screen)
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        dialog.show()
-        dialog.window?.setLayout(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT
+    private fun announceContactForCall(person: Person, callButton: View) {
+        activeCallButton?.visibility = View.GONE
+        activeCallButton = callButton
+        callButton.visibility = View.GONE
+        val utteranceId = "select_call_${person.id}_${System.currentTimeMillis()}"
+        pendingRevealButton = callButton
+        pendingRevealUtteranceId = utteranceId
+        tts?.speak(
+            "${person.name}. ${person.name} kişisini aramak üzeresiniz.",
+            TextToSpeech.QUEUE_FLUSH,
+            null,
+            utteranceId
         )
     }
 
@@ -342,82 +282,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } catch (_: Exception) { speak("Telefon araması başlatılamadı.") }
     }
 
-    private fun startVideoCall(person: Person) {
-        speak("İnternet açılsın mı?")
-        if (MobileDataAccessibilityService.instance == null) {
-            AlertDialog.Builder(this)
-                .setMessage("Bu özelliğin çalışması için Hanife Teyze Telefon erişilebilirlik iznini bir kez açmalısınız.")
-                .setPositiveButton("İzni aç") { _, _ ->
-                    try {
-                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                    } catch (_: Exception) {
-                        speak("Erişilebilirlik ayarları açılamadı.")
-                    }
-                }
-                .setNegativeButton("Vazgeç", null)
-                .show()
-            return
-        }
-
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(16), dp(24), dp(8))
-            gravity = Gravity.CENTER
-        }
-        val prompt = TextView(this).apply {
-            text = "İnternet açılsın mı?\n\nSağa kaydır"
-            textSize = 23f
-            gravity = Gravity.CENTER
-            setTextColor(Color.rgb(25, 52, 82))
-        }
-        panel.addView(prompt, LinearLayout.LayoutParams(-1, -2))
-        val slider = SeekBar(this).apply {
-            max = 100
-            progress = 0
-        }
-        panel.addView(slider, LinearLayout.LayoutParams(-1, dp(72)))
-        val dialog = AlertDialog.Builder(this)
-            .setView(panel)
-            .setNegativeButton("İptal") { _, _ -> speak("İşlem iptal edildi.") }
-            .create()
-        var submitted = false
-        slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (fromUser && progress >= 95 && !submitted) {
-                    submitted = true
-                    dialog.dismiss()
-                    speak("Mobil veri açılıyor. WhatsApp hazırlanıyor.")
-                    MobileDataAccessibilityService.instance?.enableDataThenOpenWhatsApp(person.phone, person.name)
-                }
-            }
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                if (!submitted) slider.progress = 0
-            }
-        })
-        dialog.show()
-    }
-
-    private fun launchWhatsApp(person: Person) {
-        var number = person.phone.filter { it.isDigit() }
-        if (number.startsWith("00")) number = number.drop(2)
-        else if (number.startsWith("0")) number = "90" + number.drop(1)
-        else if (number.length == 10) number = "90" + number
-        try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$number")).apply {
-                setPackage("com.whatsapp")
-            }
-            startActivity(intent)
-            speak("${person.name} kişisinin WhatsApp sohbeti açıldı. Görüntülü arama için kamera düğmesine dokunun.")
-        } catch (_: Exception) { speak("WhatsApp açılamadı. Telefonda WhatsApp kurulu olmayabilir.") }
-    }
-
     private fun speak(message: String) {
         tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "hanife_" + System.currentTimeMillis())
     }
 
     override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) tts?.language = Locale("tr", "TR")
+        if (status == TextToSpeech.SUCCESS) {
+            tts?.language = Locale("tr", "TR")
+            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {}
+
+                override fun onDone(utteranceId: String?) {
+                    if (utteranceId != null && utteranceId == pendingRevealUtteranceId) {
+                        runOnUiThread {
+                            if (utteranceId == pendingRevealUtteranceId) {
+                                pendingRevealButton?.visibility = View.VISIBLE
+                                pendingRevealButton = null
+                                pendingRevealUtteranceId = null
+                            }
+                        }
+                    }
+                }
+
+                override fun onError(utteranceId: String?) {
+                    if (utteranceId == pendingRevealUtteranceId) {
+                        runOnUiThread {
+                            pendingRevealButton = null
+                            pendingRevealUtteranceId = null
+                        }
+                    }
+                }
+            })
+        }
     }
 
     private fun requestPermissionsIfNeeded() {
