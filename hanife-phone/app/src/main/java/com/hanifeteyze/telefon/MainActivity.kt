@@ -2,6 +2,7 @@ package com.hanifeteyze.telefon
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
@@ -30,6 +31,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val permissionRequest = 702
     private val photoPickerRequest = 703
     private var pendingPhotoPersonId: String? = null
+    private var pendingEditPersonId: String? = null
     private var pendingCall: Person? = null
     private var activeCallButton: View? = null
     private var pendingRevealButton: View? = null
@@ -72,6 +74,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { choosePerson() }
         }
         root.addView(add, LinearLayout.LayoutParams(-1, dp(54)).apply {
+            bottomMargin = dp(6)
+        })
+        val manage = TextView(this).apply {
+            text = "✏️  Kişileri düzenle / sil"
+            textSize = 17f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(76, 91, 108), dp(14))
+            setOnClickListener { showManagePeople() }
+        }
+        root.addView(manage, LinearLayout.LayoutParams(-1, dp(48)).apply {
             bottomMargin = dp(8)
         })
         val scroll = ScrollView(this)
@@ -135,7 +148,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             return
         }
-        if (requestCode != pickerRequest || resultCode != RESULT_OK || data?.data == null) return
+        if (requestCode != pickerRequest) return
+        if (resultCode != RESULT_OK || data?.data == null) {
+            pendingEditPersonId = null
+            return
+        }
         val contactUri = data.data!!
         val id = contactUri.lastPathSegment ?: return
         var name = ""
@@ -154,14 +171,66 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
         val current = people()
-        if (current.any { it.id == id }) {
+        val editingId = pendingEditPersonId
+        pendingEditPersonId = null
+        if (current.any { it.id == id && it.id != editingId }) {
             speak("Bu kişi zaten eklendi.")
             return
         }
-        current.add(Person(id, name, phone))
-        savePeople(current)
-        renderPeople()
-        speak(if (current.size == 40) "Kırk kişilik listeniz hazır." else "Kişi eklendi.")
+        if (editingId != null) {
+            val index = current.indexOfFirst { it.id == editingId }
+            if (index >= 0) current[index] = Person(id, name, phone)
+            else current.add(Person(id, name, phone))
+            savePeople(current)
+            renderPeople()
+            speak("Kişi bilgileri değiştirildi.")
+        } else {
+            current.add(Person(id, name, phone))
+            savePeople(current)
+            renderPeople()
+            speak(if (current.size == 40) "Kırk kişilik listeniz hazır." else "Kişi eklendi.")
+        }
+    }
+
+    private fun showManagePeople() {
+        val current = people()
+        if (current.isEmpty()) {
+            speak("Düzenlenecek kayıtlı kişi yok.")
+            return
+        }
+        val labels = current.map { it.name }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Düzenlemek istediğin kişiyi seç")
+            .setItems(labels) { _, which -> showPersonActions(current[which]) }
+            .setNegativeButton("Kapat", null)
+            .show()
+    }
+
+    private fun showPersonActions(person: Person) {
+        val actions = arrayOf("Telefon kişisini değiştir", "Fotoğrafı değiştir", "Kişiyi sil")
+        AlertDialog.Builder(this)
+            .setTitle(person.name)
+            .setItems(actions) { _, which ->
+                when (which) {
+                    0 -> {
+                        pendingEditPersonId = person.id
+                        startActivityForResult(Intent(Intent.ACTION_PICK, ContactsContract.Contacts.CONTENT_URI), pickerRequest)
+                    }
+                    1 -> choosePhoto(person.id)
+                    2 -> AlertDialog.Builder(this)
+                        .setTitle("Kişi silinsin mi?")
+                        .setMessage("${person.name} kayıtlı kişilerden silinecek.")
+                        .setNegativeButton("Vazgeç", null)
+                        .setPositiveButton("Sil") { _, _ ->
+                            savePeople(people().filterNot { it.id == person.id })
+                            renderPeople()
+                            speak("Kişi silindi.")
+                        }
+                        .show()
+                }
+            }
+            .setNegativeButton("Geri", null)
+            .show()
     }
 
     private fun renderPeople() {
