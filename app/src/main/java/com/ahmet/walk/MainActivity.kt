@@ -160,12 +160,25 @@ class MainActivity : Activity() {
         MapLibre.getInstance(this)
 
         textToSpeech = TextToSpeech(this) { status ->
-            speechReady = status == TextToSpeech.SUCCESS
+            val engine = textToSpeech
+            val languageResult = if (status == TextToSpeech.SUCCESS && engine != null) {
+                engine.setLanguage(Locale("tr", "TR"))
+            } else {
+                TextToSpeech.LANG_MISSING_DATA
+            }
+            speechReady = status == TextToSpeech.SUCCESS &&
+                languageResult != TextToSpeech.LANG_MISSING_DATA &&
+                languageResult != TextToSpeech.LANG_NOT_SUPPORTED
             if (speechReady) {
-                textToSpeech?.language = Locale("tr", "TR")
                 pendingSpeech?.let {
-                    textToSpeech?.speak(it, TextToSpeech.QUEUE_ADD, null, "ahmet-walk-pending")
+                    engine?.speak(it, TextToSpeech.QUEUE_FLUSH, null, "ahmet-walk-pending")
                     pendingSpeech = null
+                }
+            } else {
+                runOnUiThread {
+                    if (::statusText.isInitialized) {
+                        statusText.text = "Türkçe telefon konuşma sesi hazır değil. Ayarlardan Türkçe TTS sesini yükleyin."
+                    }
                 }
             }
         }
@@ -1481,10 +1494,10 @@ class MainActivity : Activity() {
             assistantCurrentQuestion = "greeting"
             val greeting = "Hüseyin amcam merhabalar, nasılsın?"
             statusText.text = "Çevrimdışı sesli asistan hazır. Hüseyin amcaya selam veriliyor."
-            if (speechReady) textToSpeech?.speak(greeting, TextToSpeech.QUEUE_FLUSH, null, "walk-greeting")
+            speak(greeting)
             assistantHandler.postDelayed({
                 if (voiceAssistantActive && isWalking) startListeningForAnswer()
-            }, 3500L)
+            }, (greeting.length * 75L + 1800L).coerceAtLeast(5000L))
         }, { message ->
             statusText.text = message
             startActivity(Intent(this, OfflineSetupActivity::class.java))
@@ -1499,7 +1512,7 @@ class MainActivity : Activity() {
             assistantCurrentQuestion = "wellbeing"
             val question = "Hüseyin amca, üç saattir yürüyorsun. Kendini nasıl hissediyorsun?"
             statusText.text = "Üç saatlik sağlık kontrolü yapılıyor."
-            if (speechReady) textToSpeech?.speak(question, TextToSpeech.QUEUE_FLUSH, null, "three-hour-check")
+            speak(question)
             assistantHandler.postDelayed({
                 if (voiceAssistantActive && isWalking && assistantCurrentQuestion == "wellbeing") {
                     startListeningForAnswer()
@@ -1513,7 +1526,7 @@ class MainActivity : Activity() {
         assistantCurrentQuestion = "sugar_check"
         val question = "Hüseyin Amca, yürüyüşe çıkmadan önce yanınıza şekerli bir içecek aldınız mı?"
         statusText.text = "Yanında şekerli yiyecek olup olmadığı soruluyor."
-        if (speechReady) textToSpeech?.speak(question, TextToSpeech.QUEUE_FLUSH, null, "sugar-check")
+        speak(question)
         assistantHandler.postDelayed({
             if (voiceAssistantActive && isWalking && !sugarConfirmedForWalk) startListeningForAnswer()
         }, (question.length * 65L + 1500L).coerceAtLeast(4500L))
@@ -1528,7 +1541,7 @@ class MainActivity : Activity() {
         val question = assistantQuestionQueue.removeAt(0)
         assistantCurrentQuestion = question
         statusText.text = "Asistan soruyor: $question"
-        if (speechReady) textToSpeech?.speak(question, TextToSpeech.QUEUE_FLUSH, null, "health-question")
+        speak(question)
         val waitMs = (question.length * 65L + 1300L).coerceAtLeast(3500L)
         assistantHandler.postDelayed({ startListeningForAnswer() }, waitMs)
     }
@@ -1563,7 +1576,7 @@ class MainActivity : Activity() {
 
         if (assistantCurrentQuestion == "greeting") {
             val thanks = "İyi olmana sevindim Hüseyin amca, teşekkür ederim."
-            if (speechReady) textToSpeech?.speak(thanks, TextToSpeech.QUEUE_FLUSH, null, "greeting-thanks")
+            speak(thanks)
             assistantHandler.postDelayed({ beginHealthCheck(0) }, 3000L)
             return
         }
@@ -1577,7 +1590,7 @@ class MainActivity : Activity() {
             if (negative) {
                 val reminder = "Hüseyin Amca, yanınıza şekerli bir içecek almadan yürüyüşe çıkmanıza müsaade edemem. Oğlunuz Ahmet bana çok kızar. Şimdi lütfen yanınıza şekerli bir içecek alın. İki dakika sonra tekrar aynı soruyu soracağım."
                 statusText.text = "Şekerli içecek bekleniyor; iki dakika sonra tekrar sorulacak."
-                if (speechReady) textToSpeech?.speak(reminder, TextToSpeech.QUEUE_FLUSH, null, "sugar-reminder")
+                speak(reminder)
                 assistantHandler.postDelayed({
                     if (voiceAssistantActive && isWalking && !sugarConfirmedForWalk) beginHealthCheck(0)
                 }, 120_000L)
@@ -1588,7 +1601,7 @@ class MainActivity : Activity() {
                 sugarConfirmedForWalk = true
                 val farewell = "Hüseyin amca, hayırlı yürüyüşler. Allah'a emanet ol. Yürüyüşün üç saati geçmesin. Üç saat sonra sana kendini nasıl hissettiğini soracağım."
                 statusText.text = "Şekerli yiyecek yanında. Hayırlı yürüyüşler!"
-                if (speechReady) textToSpeech?.speak(farewell, TextToSpeech.QUEUE_FLUSH, null, "walk-farewell")
+                speak(farewell)
                 return
             }
 
@@ -1603,12 +1616,12 @@ class MainActivity : Activity() {
             if (feelingGood) {
                 val reply = "İyi hissetmene sevindim Hüseyin amca. Üç saattir yürüyorsun; artık eve dön ve bir şeyler ye."
                 statusText.text = "Üç saatlik kontrol tamamlandı."
-                if (speechReady) textToSpeech?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "three-hour-good")
+                speak(reply)
                 return
             }
             val reply = "Hüseyin amca, kendini iyi hissetmiyorsan yürümeyi hemen bırak ve güvenli bir yere otur. Acil durum butonuna bas. Önce birinci numarayı ara; ulaşamazsan ikinci numarayı ara. Belirtilerin ağırsa veya bilincin bulanıyorsa 112'den acil yardım iste."
             statusText.text = "Kendini iyi hissetmediğini belirtti; acil yardım ekranı açılıyor."
-            if (speechReady) textToSpeech?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "three-hour-emergency")
+            speak(reply)
             assistantHandler.postDelayed({
                 if (isWalking) showEmergencyDialog("Hüseyin amca üç saatlik kontrolde kendini iyi hissetmediğini söyledi.")
             }, 7000L)
