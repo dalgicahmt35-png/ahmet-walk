@@ -29,6 +29,10 @@ import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
 import java.text.Normalizer
 import java.util.Locale
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var offlineRecognizer: OfflineRecognizer? = null
@@ -141,39 +145,100 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun downloadModelFile(url: String, target: File, label: String) {
+        val temp = File(target.parentFile, target.name + ".part")
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 30000
+                readTimeout = 60000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "HanifeTeyzeTelefon/2.2")
+            }
+            connection.connect()
+            if (connection.responseCode !in 200..299) {
+                throw IllegalStateException("$label indirilemedi (HTTP ${connection.responseCode})")
+            }
+            val total = connection.contentLengthLong
+            connection.inputStream.use { input ->
+                FileOutputStream(temp).use { output ->
+                    val buffer = ByteArray(1024 * 256)
+                    var downloaded = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        downloaded += count
+                        if (total > 0) {
+                            val percent = (downloaded * 100 / total).toInt().coerceIn(0, 100)
+                            runOnUiThread { setStatus("$label indiriliyor: %$percent") }
+                        }
+                    }
+                    output.fd.sync()
+                }
+            }
+            if (!temp.exists() || temp.length() < 100_000L) {
+                throw IllegalStateException("$label dosyası eksik veya bozuk indi")
+            }
+            if (target.exists()) target.delete()
+            if (!temp.renameTo(target)) throw IllegalStateException("$label dosyası kaydedilemedi")
+        } finally {
+            try { connection?.disconnect() } catch (_: Exception) {}
+            if (temp.exists()) temp.delete()
+        }
+    }
+
     private fun loadOfflineModel() {
         if (modelReady || modelLoading) return
         modelLoading = true
-        setStatus("Çevrimdışı Türkçe ses modeli hazırlanıyor…")
+        setStatus("Türkçe ses modeli kontrol ediliyor…")
         Thread {
             try {
-                val dir = "sherpa-whisper-tiny"
+                val modelDir = File(filesDir, "sherpa-whisper-base")
+                if (!modelDir.exists()) modelDir.mkdirs()
+                val encoder = File(modelDir, "base-encoder.int8.onnx")
+                val decoder = File(modelDir, "base-decoder.int8.onnx")
+                val tokens = File(modelDir, "base-tokens.txt")
+                val complete = encoder.length() > 10_000_000L &&
+                    decoder.length() > 10_000_000L && tokens.length() > 100_000L
+
+                if (!complete) {
+                    runOnUiThread {
+                        setStatus("İlk kurulum: Türkçe ses modeli indirilecek. Wi-Fi önerilir.")
+                        Toast.makeText(this, "İlk kurulum için internet gerekiyor. Model bir kez indirilecek, sonra internetsiz çalışacak.", Toast.LENGTH_LONG).show()
+                    }
+                    val baseUrl = "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-base/resolve/main/"
+                    downloadModelFile(baseUrl + "base-encoder.int8.onnx", encoder, "Türkçe model 1/3")
+                    downloadModelFile(baseUrl + "base-decoder.int8.onnx", decoder, "Türkçe model 2/3")
+                    downloadModelFile(baseUrl + "base-tokens.txt", tokens, "Türkçe model 3/3")
+                }
+
                 val config = OfflineRecognizerConfig(
                     featConfig = FeatureConfig(sampleRate = 16000, featureDim = 80),
                     modelConfig = OfflineModelConfig(
                         whisper = OfflineWhisperModelConfig(
-                            encoder = "$dir/tiny-encoder.int8.onnx",
-                            decoder = "$dir/tiny-decoder.int8.onnx",
+                            encoder = encoder.absolutePath,
+                            decoder = decoder.absolutePath,
                             language = "tr",
                             task = "transcribe"
                         ),
-                        tokens = "$dir/tiny-tokens.txt",
+                        tokens = tokens.absolutePath,
                         numThreads = 2,
                         provider = "cpu"
                     )
                 )
-                val recognizer = OfflineRecognizer(assetManager = assets, config = config)
+                val recognizer = OfflineRecognizer(assetManager = null, config = config)
                 runOnUiThread {
                     offlineRecognizer = recognizer
                     modelLoading = false
                     modelReady = true
-                    setStatus("Hazır. İnternetsiz Türkçe ses tanıma kullanılıyor.")
+                    setStatus("Hazır. Türkçe ses modeli telefona kaydedildi; artık internetsiz çalışır.")
                 }
             } catch (e: Exception) {
                 runOnUiThread {
                     modelLoading = false
-                    setStatus("Çevrimdışı ses modeli açılamadı: ${e.message}")
-                    Toast.makeText(this, "Ses modeli açılamadı.", Toast.LENGTH_LONG).show()
+                    setStatus("Model indirilemedi/açılamadı: ${e.message}. İnterneti kontrol edip tekrar deneyin.")
+                    Toast.makeText(this, "Ses modeli kurulamadı. İnterneti kontrol edip tekrar deneyin.", Toast.LENGTH_LONG).show()
                 }
             }
         }.start()
