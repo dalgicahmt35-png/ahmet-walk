@@ -241,9 +241,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
             list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
         }
-        if (people().isEmpty()) {
-            speak("Aranacak kişileri eklemek için üstteki artı işaretine dokunun.")
-        }
     }
 
     private fun announceContactForCall(person: Person, callButton: View) {
