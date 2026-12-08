@@ -9,8 +9,8 @@ android {
         applicationId = "com.hanifeteyze.telefon"
         minSdk = 23
         targetSdk = 32
-        versionCode = 5
-        versionName = "2.3"
+        versionCode = 6
+        versionName = "2.4"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
