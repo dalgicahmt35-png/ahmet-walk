@@ -114,6 +114,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         tts = TextToSpeech(this, this)
         requestInitialPermissions()
+        // Download the Turkish offline model automatically on the first launch.
+        ensureModelAndStart()
     }
 
     private fun roundBackground(color: Int) = GradientDrawable().apply {
@@ -143,8 +145,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (needed.any { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }) {
             requestPermissions(needed, 71)
         } else {
-            // Model is loaded only when the user presses the call button.
-            // This keeps startup lightweight and avoids closing on low-memory phones.
+            // Microphone and contact permissions are requested separately from model setup.
             watchCalls()
         }
     }
