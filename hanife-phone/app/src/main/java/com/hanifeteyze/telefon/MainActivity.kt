@@ -42,7 +42,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val downloadExecutor = Executors.newSingleThreadExecutor()
     private val modelUrl = "https://huggingface.co/localstack/vosk-models/resolve/main/vosk-model-small-tr-0.3.zip"
-    private val modelFolder = "vosk-model-small-tr-0.3"
+    private val modelFolder = "models/vosk-model-small-tr-0.3"
     private var tts: TextToSpeech? = null
     private var transcriptView: TextView? = null
     private var statusView: TextView? = null
@@ -53,6 +53,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var awaitingCallApproval = false
     private var pendingContact: Pair<String, String>? = null
     private var assistantRunning = false
+    private var modelDownloadInProgress = false
     private val needed = arrayOf(
         Manifest.permission.RECORD_AUDIO,
         Manifest.permission.READ_CONTACTS,
@@ -243,8 +244,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun ensureModelAndStart() {
         if (voskModel != null) { beginNamePrompt(); return }
+        if (modelDownloadInProgress) return
         val directory = File(filesDir, modelFolder)
-        if (File(directory, "am/final.mdl").exists()) {
+        if (File(directory, "final.mdl").exists()) {
             setStatus("Türkçe ses modeli yükleniyor…")
             downloadExecutor.execute {
                 try {
@@ -259,6 +261,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             return
         }
+        modelDownloadInProgress = true
         setStatus("Türkçe ses modeli indiriliyor. Yaklaşık 37 MB…")
         downloadExecutor.execute {
             val zipFile = File(cacheDir, "vosk-tr-model.zip")
@@ -305,10 +308,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }
                 zipFile.delete()
-                if (!File(directory, "am/final.mdl").exists()) throw java.io.IOException("İndirilen model eksik")
+                if (!File(directory, "final.mdl").exists()) throw java.io.IOException("İndirilen model eksik")
                 val loaded = Model(directory.absolutePath)
                 mainHandler.post {
                     voskModel = loaded
+                    modelDownloadInProgress = false
                     if (!isFinishing && assistantRunning) {
                         setStatus("Türkçe ses modeli hazır. Bundan sonra çevrimdışı çalışabilir.")
                         beginNamePrompt()
@@ -317,6 +321,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } catch (_: Exception) {
                 zipFile.delete()
                 mainHandler.post {
+                    modelDownloadInProgress = false
                     if (!isFinishing) {
                         setStatus("Model indirilemedi: interneti kontrol edip tekrar deneyin.")
                         Toast.makeText(this, "Türkçe model indirilemedi. İnternet bağlantısını kontrol edin.", Toast.LENGTH_LONG).show()
