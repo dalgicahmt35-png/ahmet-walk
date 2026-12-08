@@ -201,36 +201,22 @@ class VoiceDiabetesEntryActivity : Activity() {
 
     private fun createRecognizer() {
         if (activeMeal == null || activeField == null) return
-        try {
-            recognizer?.cancel()
-            recognizer?.destroy()
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this)
-            recognizer?.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) { status.text = "Dinliyorum: $activeMeal – ${label(activeField)}" }
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
-                override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() { status.text = "Yanıt çözümleniyor..." }
-                override fun onError(error: Int) { status.text = "Ses anlaşılamadı. Aynı mikrofon düğmesine tekrar bas." }
-                override fun onResults(results: Bundle?) {
-                    val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                    acceptAnswer(spoken)
-                }
-                override fun onPartialResults(partialResults: Bundle?) {}
-                override fun onEvent(eventType: Int, params: Bundle?) {}
-            })
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 5000L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 5000L)
-            }
-            recognizer?.startListening(intent)
-        } catch (e: Exception) {
-            status.text = "Sesli kayıt başlatılamadı: ${e.message}"
+        if (!OfflineSpeechEngine.isInstalled(this)) {
+            status.text = "Önce çevrimdışı hazırlık ekranından Türkçe ses modelini indirin."
+            startActivity(Intent(this, OfflineSetupActivity::class.java))
+            return
         }
+        OfflineSpeechEngine.initialize(this, {
+            status.text = "Çevrimdışı dinliyorum: $activeMeal – ${label(activeField)}"
+            OfflineSpeechEngine.listen(this, { spoken ->
+                acceptAnswer(spoken)
+            }, { message ->
+                status.text = message
+            })
+        }, { message ->
+            status.text = message
+            startActivity(Intent(this, OfflineSetupActivity::class.java))
+        })
     }
 
     private fun acceptAnswer(raw: String) {
@@ -377,6 +363,7 @@ class VoiceDiabetesEntryActivity : Activity() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}
+        OfflineSpeechEngine.stop()
         tts?.stop(); tts?.shutdown()
         super.onDestroy()
     }
