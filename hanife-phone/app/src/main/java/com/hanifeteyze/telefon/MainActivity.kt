@@ -125,7 +125,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun pickContact() {
         if (savedContacts().size >= 15) {
-            Toast.makeText(this, "15 kişi zaten seçildi. Değiştirmek için önce listeyi temizleyin.", Toast.LENGTH_LONG).show()
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Kişileri değiştirelim mi?")
+                .setMessage("Mevcut 15 kişilik liste silinip yeniden seçilecek.")
+                .setNegativeButton("Vazgeç", null)
+                .setPositiveButton("Yeniden seç") { _, _ ->
+                    saveContacts(emptyList())
+                    renderContactList()
+                    pickContact()
+                }
+                .show()
             return
         }
         if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
@@ -276,7 +285,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             maxLines = 2
         }
         left.addView(name, LinearLayout.LayoutParams(-1, -2))
-        row.addView(left, LinearLayout.LayoutParams(0, -2, 1.15f))
+        row.addView(left, LinearLayout.LayoutParams(dp(112), -2))
 
         val phoneButton = TextView(this).apply {
             text = "☎\nARA"
@@ -286,7 +295,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = circleBackground(0xFF159447.toInt())
             setOnClickListener { directCall(contact) }
         }
-        row.addView(phoneButton, LinearLayout.LayoutParams(0, dp(72), 0.82f).apply {
+        row.addView(phoneButton, LinearLayout.LayoutParams(0, dp(72), 1f).apply {
             marginStart = dp(2); marginEnd = dp(2)
         })
 
@@ -298,7 +307,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = roundBackground(0xFF25D366.toInt())
             setOnClickListener { openWhatsApp(contact) }
         }
-        row.addView(whatsappButton, LinearLayout.LayoutParams(0, dp(108), 1.15f))
+        row.addView(whatsappButton, LinearLayout.LayoutParams(dp(108), dp(108)))
         return row
     }
 
