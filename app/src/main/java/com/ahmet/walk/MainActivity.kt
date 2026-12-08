@@ -309,6 +309,13 @@ class MainActivity : Activity() {
         }
         layout.addView(statusText)
 
+        layout.addView(Button(this).apply {
+            text = "📥 ÇEVRİMDIŞI HARİTA VE SES HAZIRLIĞI"
+            isAllCaps = false
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setOnClickListener { startActivity(Intent(this@MainActivity, OfflineSetupActivity::class.java)) }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(54)).apply { bottomMargin = dp(8) })
+
         val mapCard = makeCard()
         mapCard.addView(TextView(this).apply {
             text = "CANLI ROTA  •  Haritayı tek parmakla kaydır"
