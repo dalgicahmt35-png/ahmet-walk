@@ -232,6 +232,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setBackgroundColor(Color.rgb(242, 246, 250))
         }
 
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val topSpacer = View(this)
+        topBar.addView(topSpacer, LinearLayout.LayoutParams(0, dp(56), 1f))
+        val back = TextView(this).apply {
+            text = "←"
+            textSize = 36f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(24, 76, 126), dp(12))
+            contentDescription = "Geri dön"
+            setOnClickListener { dialog.dismiss() }
+        }
+        topBar.addView(back, LinearLayout.LayoutParams(dp(64), dp(56)))
+        screen.addView(topBar, LinearLayout.LayoutParams(-1, dp(56)).apply {
+            bottomMargin = dp(6)
+        })
+
         val photo = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             setImageResource(android.R.drawable.sym_def_app_icon)
