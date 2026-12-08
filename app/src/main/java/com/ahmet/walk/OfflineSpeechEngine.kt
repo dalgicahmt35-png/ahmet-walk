@@ -56,7 +56,7 @@ object OfflineSpeechEngine {
                     if (value.isNotBlank()) main.post { onText(value) }
                     else main.post { onError("Söylenen söz anlaşılamadı. Tekrar deneyin.") }
                 }
-                override fun onResult(hypothesis: String?) { if (!hypothesis.isNullOrBlank()) deliver(hypothesis) }
+                // Ara sonuçlar çoğu zaman yarım kelimedir; yalnızca konuşma tamamlanınca işle.
                 override fun onFinalResult(hypothesis: String?) { if (!hypothesis.isNullOrBlank()) deliver(hypothesis) }
                 override fun onPartialResult(hypothesis: String?) {}
                 override fun onError(exception: Exception?) {
