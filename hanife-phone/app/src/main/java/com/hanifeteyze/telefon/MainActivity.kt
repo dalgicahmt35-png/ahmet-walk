@@ -3,6 +3,7 @@ package com.hanifeteyze.telefon
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
@@ -16,6 +17,7 @@ import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -187,7 +189,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 } catch (_: Exception) {}
                 contentDescription = person.name
-                setOnClickListener { speak("${person.name}. ${person.name} kişisini aramak üzeresiniz.") }
+                setOnClickListener { showContactActions(person) }
                 setOnLongClickListener {
                     choosePhoto(person.id)
                     true
@@ -214,40 +216,88 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             card.addView(name, LinearLayout.LayoutParams(-1, -2))
 
-            val actions = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
-            }
-            val call = TextView(this).apply {
-                text = "☎"
-                textSize = 19f
-                gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
-                background = rounded(Color.rgb(22, 151, 76), dp(16))
-                contentDescription = "Telefonla ara"
-                setOnClickListener { makePhoneCall(person) }
-            }
-            actions.addView(call, LinearLayout.LayoutParams(0, dp(68), 1f).apply {
-                marginEnd = dp(5)
-            })
-            val video = TextView(this).apply {
-                text = "📹"
-                textSize = 38f
-                gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
-                background = rounded(Color.rgb(37, 211, 102), dp(16))
-                contentDescription = "WhatsApp görüntülü ara"
-                setOnClickListener { startVideoCall(person) }
-            }
-            actions.addView(video, LinearLayout.LayoutParams(0, dp(68), 1f).apply {
-                marginStart = dp(5)
-            })
-            card.addView(actions, LinearLayout.LayoutParams(-1, -2))
             list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
         }
         if (people().isEmpty()) {
             speak("Aranacak kişileri eklemek için üstteki artı işaretine dokunun.")
         }
+    }
+
+    private fun showContactActions(person: Person) {
+        val dialog = Dialog(this)
+        val screen = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setBackgroundColor(Color.rgb(242, 246, 250))
+        }
+
+        val photo = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setImageResource(android.R.drawable.sym_def_app_icon)
+            person.photoUri?.let { saved ->
+                try { setImageURI(Uri.parse(saved)) } catch (_: Exception) {}
+            }
+            try {
+                if (person.photoUri == null) {
+                    val uri = Uri.withAppendedPath(
+                        ContactsContract.Contacts.CONTENT_URI.buildUpon().appendPath(person.id).build(),
+                        ContactsContract.Contacts.Photo.CONTENT_DIRECTORY
+                    )
+                    contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it)?.let(::setImageBitmap) }
+                }
+            } catch (_: Exception) {}
+            contentDescription = person.name
+        }
+        screen.addView(photo, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val name = TextView(this).apply {
+            text = person.name
+            textSize = 25f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(25, 52, 82))
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+        }
+        screen.addView(name, LinearLayout.LayoutParams(-1, dp(58)))
+
+        val call = TextView(this).apply {
+            text = "☎\\nTELEFONLA ARA"
+            textSize = 27f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(22, 151, 76), dp(14))
+            contentDescription = "Telefonla ara"
+            setOnClickListener {
+                dialog.dismiss()
+                makePhoneCall(person)
+            }
+        }
+        screen.addView(call, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+            topMargin = dp(8)
+            bottomMargin = dp(8)
+        })
+
+        val video = TextView(this).apply {
+            text = "📹\\nWHATSAPP GÖRÜNTÜLÜ ARA"
+            textSize = 23f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(37, 211, 102), dp(14))
+            contentDescription = "WhatsApp görüntülü ara"
+            setOnClickListener {
+                dialog.dismiss()
+                startVideoCall(person)
+            }
+        }
+        screen.addView(video, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        dialog.setContentView(screen)
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.show()
+        dialog.window?.setLayout(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT
+        )
     }
 
     private fun choosePhoto(personId: String) {
