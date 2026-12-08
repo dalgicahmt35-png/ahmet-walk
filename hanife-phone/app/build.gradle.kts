@@ -9,8 +9,8 @@ android {
         applicationId = "com.hanifeteyze.telefon"
         minSdk = 23
         targetSdk = 32
-        versionCode = 6
-        versionName = "2.4"
+        versionCode = 7
+        versionName = "3.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -19,7 +19,4 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
-}
-dependencies {
-    implementation("com.alphacephei:vosk-android:0.3.47")
 }
