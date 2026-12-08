@@ -1491,50 +1491,27 @@ class MainActivity : Activity() {
             statusText.text = "Sesli asistan için mikrofon izni bekleniyor."
             return
         }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            statusText.text = "Bu telefonda konuşma tanıma hizmeti bulunamadı."
-            speak("Sesli asistan bu telefonda kullanılamıyor.")
+        if (!OfflineSpeechEngine.isInstalled(this)) {
+            statusText.text = "Önce internet açıkken çevrimdışı Türkçe ses modelini indirin."
+            startActivity(Intent(this, OfflineSetupActivity::class.java))
             return
         }
-        try {
-            speechRecognizer?.destroy()
-            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
-            speechRecognizer?.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {
-                    statusText.text = "Sesli asistan aktif — Hüseyin'i dinliyorum."
-                }
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
-                override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() {}
-                override fun onError(error: Int) {
-                    if (voiceAssistantActive && isWalking) {
-                        assistantHandler.postDelayed({ startListeningForAnswer() }, 1500)
-                    }
-                }
-                override fun onResults(results: Bundle?) {
-                    val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    handleAssistantAnswer(words?.firstOrNull().orEmpty())
-                }
-                override fun onPartialResults(partialResults: Bundle?) {}
-                override fun onEvent(eventType: Int, params: Bundle?) {}
-            })
+        OfflineSpeechEngine.initialize(this, {
             voiceAssistantActive = true
             sugarConfirmedForWalk = false
             threeHourCheckDone = false
             assistantQuestionQueue.clear()
             assistantCurrentQuestion = "greeting"
             val greeting = "Hüseyin amcam merhabalar, nasılsın?"
-            statusText.text = "Hüseyin amcaya selam veriliyor."
-            if (speechReady) {
-                textToSpeech?.speak(greeting, TextToSpeech.QUEUE_FLUSH, null, "walk-greeting")
-            }
+            statusText.text = "Çevrimdışı sesli asistan hazır. Hüseyin amcaya selam veriliyor."
+            if (speechReady) textToSpeech?.speak(greeting, TextToSpeech.QUEUE_FLUSH, null, "walk-greeting")
             assistantHandler.postDelayed({
                 if (voiceAssistantActive && isWalking) startListeningForAnswer()
             }, 3500L)
-        } catch (e: Exception) {
-            statusText.text = "Sesli asistan başlatılamadı: ${e.message}"
-        }
+        }, { message ->
+            statusText.text = message
+            startActivity(Intent(this, OfflineSetupActivity::class.java))
+        })
     }
 
     // Üç saatlik tek sağlık kontrolü; eski 60/105 vb. dakika eşikleri kaldırıldı.
@@ -1581,18 +1558,14 @@ class MainActivity : Activity() {
 
     private fun startListeningForAnswer() {
         if (!voiceAssistantActive || !isWalking) return
-        try {
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+        OfflineSpeechEngine.listen(this, { answer ->
+            handleAssistantAnswer(answer)
+        }, { message ->
+            statusText.text = message
+            if (voiceAssistantActive && isWalking) {
+                assistantHandler.postDelayed({ startListeningForAnswer() }, 1800L)
             }
-            speechRecognizer?.startListening(intent)
-        } catch (_: Exception) {
-            assistantHandler.postDelayed({ startListeningForAnswer() }, 1500)
-        }
+        })
     }
 
     private fun handleAssistantAnswer(answer: String) {
@@ -2127,6 +2100,7 @@ class MainActivity : Activity() {
         handler.removeCallbacks(updater)
         handler.removeCallbacks(automaticMapUpdater)
         stopVoiceAssistant()
+        OfflineSpeechEngine.stop()
         textToSpeech?.stop()
         textToSpeech?.shutdown()
         mapView.onDestroy()
