@@ -43,25 +43,6 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Download sherpa-onnx Android AAR
-        working-directory: hanife-phone
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p app/libs
-          curl -fL --retry 3 --retry-delay 2 https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-2.0.3.aar -o app/libs/sherpa-onnx-2.0.3.aar
-          test -s app/libs/sherpa-onnx-2.0.3.aar
-          unzip -t app/libs/sherpa-onnx-2.0.3.aar >/dev/null
-
-      - name: Verify Whisper Base INT8 model files
-        shell: bash
-        run: |
-          set -euo pipefail
-          BASE="https://huggingface.co/csukuangfj/sherpa-onnx-whisper-base/resolve/main"
-          for FILE in base-encoder.int8.onnx base-decoder.int8.onnx base-tokens.txt; do
-            curl -fL --retry 2 --range 0-0 -o /dev/null "$BASE/$FILE"
-          done
-
       - name: Build debug APK
         working-directory: hanife-phone
         run: gradle --no-daemon assembleDebug --stacktrace
