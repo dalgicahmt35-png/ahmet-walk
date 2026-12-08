@@ -9,8 +9,8 @@ android {
         applicationId = "com.hanifeteyze.telefon"
         minSdk = 23
         targetSdk = 32
-        versionCode = 4
-        versionName = "2.2"
+        versionCode = 5
+        versionName = "2.3"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -19,7 +19,4 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
-}
-dependencies {
-    implementation(files("libs/sherpa-onnx-2.0.3.aar"))
 }
