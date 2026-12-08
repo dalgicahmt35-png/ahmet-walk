@@ -1788,14 +1788,22 @@ class MainActivity : Activity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(50)
             ).apply { bottomMargin = dp(5) })
         }
-        val whatsappBothButton = Button(this).apply {
-            text = "🟢 WhatsApp ile Ahmet’e konum gönder"
+        val whatsappPrimaryButton = Button(this).apply {
+            text = "🟢 WhatsApp ile 1. kişiye konum gönder"
             isAllCaps = false
-            setOnClickListener { openWhatsAppToPrimary(message) }
+            setOnClickListener { openWhatsApp(assistantPhones[0], message) }
         }
-        panel.addView(whatsappBothButton, LinearLayout.LayoutParams(
+        panel.addView(whatsappPrimaryButton, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
         ).apply { topMargin = dp(8) })
+        val whatsappSecondaryButton = Button(this).apply {
+            text = "🟢 WhatsApp ile 2. kişiye konum gönder"
+            isAllCaps = false
+            setOnClickListener { openWhatsApp(assistantPhones[1], message) }
+        }
+        panel.addView(whatsappSecondaryButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+        ).apply { topMargin = dp(6) })
         AlertDialog.Builder(this)
             .setTitle("🚨 ACİL DURUM")
             .setView(panel)
