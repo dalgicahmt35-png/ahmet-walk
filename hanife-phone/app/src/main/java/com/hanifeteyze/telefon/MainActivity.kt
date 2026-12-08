@@ -331,7 +331,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             transcriptView?.text = "Söylediğiniz: $raw"
             say("Hanife Teyzem, söylediğiniz isme uygun kişiyi bulamadım. Lütfen ismi tekrar söyleyin.") {
                 waitingForName = true
-                startOfflineListening()
+                startListening()
             }
             return
         }
@@ -342,7 +342,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         transcriptView?.text = "Duyduğum: $raw\\nBulduğum kişi: ${selected.first}"
         say("Hanife Teyzem, aramak istediğin kişi ${selected.first}, bu kişi mi?") {
             waitingForName = true
-            startOfflineListening()
+            startListening()
         }
     }
 
@@ -358,7 +358,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             awaitingCallApproval = false
             waitingForName = false
             assistantRunning = false
-            recording = false
+            listening = false
             transcriptView?.text = "İşlem iptal edildi."
             say("Peki Hanife Teyzem, işlem iptal edildi.")
             return
@@ -376,7 +376,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 transcriptView?.text = "Kişi doğrulandı: ${contact.first}"
                 say("Tamam Hanife Teyzem. ${contact.first} kişisini aramamı onaylıyor musun?") {
                     waitingForName = true
-                    startOfflineListening()
+                    startListening()
                 }
                 return
             }
@@ -392,7 +392,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         transcriptView?.text = "Söylediğiniz: $raw\\n\\nLütfen evet veya hayır deyin."
         say("Lütfen evet ya da hayır deyin.") {
             waitingForName = true
-            startOfflineListening()
+            startListening()
         }
     }
 
@@ -493,12 +493,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         awaitingConfirmation = false
         awaitingCallApproval = false
         pendingContact = null
-        recording = false
+        listening = false
         tts?.stop()
         tts?.shutdown()
         tts = null
-        try { offlineRecognizer?.release() } catch (_: Exception) {}
-        offlineRecognizer = null
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
