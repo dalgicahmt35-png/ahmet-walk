@@ -118,7 +118,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val scroll = android.widget.ScrollView(this)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         contactListContainer = list
-        scroll.addView(list, android.widget.ScrollView.LayoutParams(-1, -2))
+        scroll.addView(list, android.widget.FrameLayout.LayoutParams(-1, -2))
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         return root
     }
