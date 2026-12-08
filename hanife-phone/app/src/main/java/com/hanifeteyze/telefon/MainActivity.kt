@@ -61,10 +61,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var assistantRunning = false
     private var modelDownloadInProgress = false
     private val needed = arrayOf(
-        Manifest.permission.RECORD_AUDIO,
         Manifest.permission.READ_CONTACTS,
-        Manifest.permission.CALL_PHONE,
-        Manifest.permission.READ_PHONE_STATE
+        Manifest.permission.CALL_PHONE
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -74,8 +72,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tts = TextToSpeech(this, this)
         setContentView(buildMainScreen())
         requestInitialPermissions()
-        // Keep the existing Turkish offline Vosk model setup and audio stack intact.
-        ensureModelAndStart()
         renderContactList()
     }
 
@@ -396,9 +392,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun requestInitialPermissions() {
         if (needed.any { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }) {
             requestPermissions(needed, 71)
-        } else {
-            // Microphone and contact permissions are requested separately from model setup.
-            watchCalls()
         }
     }
 
@@ -897,7 +890,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (requestCode == 71) {
             if (needed.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) {
                 watchCalls()
-                Toast.makeText(this, "Kurulum tamamlandı. İlk kullanımda internetten Türkçe ses modeli indirilecek.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Kurulum tamamlandı. Ses tanıma kullanılmıyor.", Toast.LENGTH_LONG).show()
             } else {
                 Toast.makeText(this, "İzinler eksik. Uygulamanın çalışması için izinleri kabul edin.", Toast.LENGTH_LONG).show()
             }
