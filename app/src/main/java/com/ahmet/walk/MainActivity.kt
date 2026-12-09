@@ -1128,25 +1128,91 @@ class MainActivity : Activity() {
             val seconds = duration % 60
             val speed = session.optDouble("average_speed", 0.0)
 
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                setBackgroundColor(Color.WHITE)
+            }
             val item = TextView(this).apply {
                 text = "$date\nMesafe: %.2f km   Süre: %02d:%02d:%02d   Hız: %.1f km/sa".format(
                     Locale("tr", "TR"), distance, hours, minutes, seconds, speed
-                )
-                textSize = 14f
+                ) + "\\nHaritada görmek için dokun"
+                textSize = 13f
                 setTextColor(Color.rgb(45, 65, 50))
-                setPadding(dp(12), dp(12), dp(12), dp(12))
-                setBackgroundColor(Color.WHITE)
+                setPadding(dp(4), dp(8), dp(4), dp(8))
                 isClickable = true
-                setOnClickListener {
-                    showHistoryRoute(session)
-                }
+                setOnClickListener { showHistoryRoute(session) }
             }
-            val params = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
+            row.addView(item, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val emailButton = TextView(this).apply {
+                text = "Gmail\\nGönder"
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(Color.rgb(190, 55, 65))
+                    cornerRadius = dp(10).toFloat()
+                }
+                setOnClickListener { shareHistorySessionToGmail(session) }
+            }
+            row.addView(emailButton, LinearLayout.LayoutParams(dp(76), ViewGroup.LayoutParams.WRAP_CONTENT))
+            val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             params.bottomMargin = dp(8)
-            historyContainer.addView(item, params)
+            historyContainer.addView(row, params)
+        }
+    }
+
+    private fun shareHistorySessionToGmail(session: JSONObject) {
+        try {
+            val points = try { JSONArray(session.optString("route_points", "[]")) } catch (_: Exception) { JSONArray() }
+            if (points.length() < 2) {
+                Toast.makeText(this, "Bu yürüyüşte Gmail'e gönderilecek yeterli GPS noktası yok.", Toast.LENGTH_LONG).show()
+                return
+            }
+            val dateMillis = session.optLong("date", session.optLong("start_time", System.currentTimeMillis()))
+            val dateText = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(Date(dateMillis))
+            val trackName = if (session.optBoolean("manual", false)) "Manuel yürüyüş" else "GPS yürüyüşü"
+            val track = StringBuilder()
+            for (i in 0 until points.length()) {
+                val point = points.optJSONObject(i) ?: continue
+                val lat = point.optDouble("lat", Double.NaN)
+                val lon = point.optDouble("lon", Double.NaN)
+                if (!lat.isFinite() || !lon.isFinite()) continue
+                track.append("<trkpt lat=\\"").append(lat).append("\\" lon=\\"").append(lon).append("\\">")
+                val stamp = point.optLong("time", 0L)
+                if (stamp > 0L) {
+                    val formatter = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
+                    formatter.timeZone = java.util.TimeZone.getTimeZone("UTC")
+                    track.append("<time>").append(formatter.format(Date(stamp))).append("</time>")
+                }
+                track.append("</trkpt>")
+            }
+            if (track.isEmpty()) {
+                Toast.makeText(this, "Geçerli GPS koordinatı bulunamadı.", Toast.LENGTH_LONG).show()
+                return
+            }
+            val gpx = "<?xml version=\\"1.0\\" encoding=\\"UTF-8\\"?><gpx version=\\"1.1\\" creator=\\"Ahmet Walk\\" xmlns=\\"http://www.topografix.com/GPX/1/1\\"><trk><name>$trackName - $dateText</name><trkseg>$track</trkseg></trk></gpx>"
+            val folder = File(cacheDir, "shared_reports").apply { mkdirs() }
+            val file = File(folder, "ahmet-walk-$dateText.gpx")
+            file.writeText(gpx, Charsets.UTF_8)
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val distance = session.optDouble("distance_km", 0.0)
+            val duration = session.optLong("duration_seconds", 0L)
+            val dateLabel = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("tr", "TR")).format(Date(dateMillis))
+            val body = "Ahmet Walk yürüyüş kaydı\\nTarih: $dateLabel\\nMesafe: %.2f km\\nSüre: %02d:%02d:%02d\\n\\nGPS rota dosyası ektedir.".format(Locale("tr", "TR"), distance, duration / 3600, (duration % 3600) / 60, duration % 60)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "application/gpx+xml"
+                putExtra(Intent.EXTRA_EMAIL, arrayOf("dalgic.ahmt.35@gmail.com"))
+                putExtra(Intent.EXTRA_SUBJECT, "Ahmet Walk rota kaydı - $dateText")
+                putExtra(Intent.EXTRA_TEXT, body)
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, "Yürüyüş kaydını Gmail ile gönder"))
+        } catch (e: Exception) {
+            Toast.makeText(this, "Gmail paylaşımı açılamadı: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 
