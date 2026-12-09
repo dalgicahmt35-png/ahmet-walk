@@ -47,6 +47,8 @@ import org.maplibre.android.maps.Style
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.PropertyFactory
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
@@ -78,6 +80,7 @@ class MainActivity : Activity() {
     private var routeSource: GeoJsonSource? = null
     private var routeStartSource: GeoJsonSource? = null
     private var routeEndSource: GeoJsonSource? = null
+    private var routeArrowSource: GeoJsonSource? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private var isWalking = false
@@ -197,7 +200,6 @@ class MainActivity : Activity() {
                 addRouteLayer(style)
                 enableMyLocation(style)
                 moveMapToCurrentLocation()
-                showLatestHistoryRoute()
                 updateRouteLine()
             }
 
@@ -1163,10 +1165,13 @@ class MainActivity : Activity() {
         // Başlangıç ve bitiş işaretleri için ayrı nokta kaynakları.
         val startSource = GeoJsonSource("route-start-source", emptyGeoJson)
         val endSource = GeoJsonSource("route-end-source", emptyGeoJson)
+        val arrowSource = GeoJsonSource("route-arrow-source", emptyGeoJson)
         style.addSource(startSource)
         style.addSource(endSource)
+        style.addSource(arrowSource)
         routeStartSource = startSource
         routeEndSource = endSource
+        routeArrowSource = arrowSource
 
         val lineLayer = LineLayer(
             "route-line",
@@ -1194,10 +1199,26 @@ class MainActivity : Activity() {
                 PropertyFactory.circleStrokeWidth(3f)
             )
         style.addLayer(endLayer)
+
+        val arrowLayer = SymbolLayer("route-direction-arrows", "route-arrow-source")
+            .withProperties(
+                PropertyFactory.textField("➤"),
+                PropertyFactory.textColor(Color.rgb(145, 45, 210)),
+                PropertyFactory.textHaloColor(Color.WHITE),
+                PropertyFactory.textHaloWidth(1.5f),
+                PropertyFactory.textSize(20f),
+                PropertyFactory.textRotate(Expression.get("bearing")),
+                PropertyFactory.textRotationAlignment("map"),
+                PropertyFactory.textAllowOverlap(true),
+                PropertyFactory.textIgnorePlacement(true)
+            )
+        style.addLayer(arrowLayer)
     }
 
     private fun updateRouteLine() {
         if (isSavedRouteSelected) return
+        val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
+        if (!isWalking && prefs.getBoolean("hide_live_route", false)) return
         try {
             val prefs = getSharedPreferences("AhmetWalk", MODE_PRIVATE)
             // Manuel yürüyüş sürerken o yürüyüşün noktalarını canlı çiz.
@@ -1416,6 +1437,7 @@ class MainActivity : Activity() {
             }
             routeStartSource?.setGeoJson(pointFeature(first))
             routeEndSource?.setGeoJson(pointFeature(lastPoint))
+            updateDirectionArrows(points)
 
             if (moveCamera) {
                 val last = points.getJSONObject(points.length() - 1)
@@ -1428,6 +1450,60 @@ class MainActivity : Activity() {
         }
     }
 
+
+    private fun updateDirectionArrows(points: JSONArray) {
+        val source = routeArrowSource ?: return
+        try {
+            val features = JSONArray()
+            var distanceToNextArrow = 100f
+            for (i in 0 until points.length() - 1) {
+                val a = points.optJSONObject(i) ?: continue
+                val b = points.optJSONObject(i + 1) ?: continue
+                val startLat = a.optDouble("lat", Double.NaN)
+                val startLon = a.optDouble("lon", Double.NaN)
+                val endLat = b.optDouble("lat", Double.NaN)
+                val endLon = b.optDouble("lon", Double.NaN)
+                if (!startLat.isFinite() || !startLon.isFinite() || !endLat.isFinite() || !endLon.isFinite()) continue
+                val segment = FloatArray(1)
+                Location.distanceBetween(startLat, startLon, endLat, endLon, segment)
+                val segmentMeters = segment[0]
+                if (segmentMeters < 1f) continue
+
+                val from = Location("route-from").apply { latitude = startLat; longitude = startLon }
+                val to = Location("route-to").apply { latitude = endLat; longitude = endLon }
+                val rotation = from.bearingTo(to) - 90f
+                var travelled = 0f
+                while (travelled + distanceToNextArrow <= segmentMeters) {
+                    travelled += distanceToNextArrow
+                    val fraction = (travelled / segmentMeters).coerceIn(0f, 1f)
+                    val geometry = JSONObject().apply {
+                        put("type", "Point")
+                        put("coordinates", JSONArray().put(startLon + (endLon - startLon) * fraction)
+                            .put(startLat + (endLat - startLat) * fraction))
+                    }
+                    features.put(JSONObject().apply {
+                        put("type", "Feature")
+                        put("geometry", geometry)
+                        put("properties", JSONObject().put("bearing", rotation))
+                    })
+                    distanceToNextArrow = 100f
+                }
+                distanceToNextArrow -= (segmentMeters - travelled)
+                if (distanceToNextArrow <= 0f) distanceToNextArrow = 100f
+            }
+            source.setGeoJson(JSONObject().put("type", "FeatureCollection").put("features", features).toString())
+        } catch (_: Exception) { }
+    }
+
+    private fun clearRouteFromMap() {
+        val empty = JSONObject().put("type", "FeatureCollection").put("features", JSONArray()).toString()
+        try {
+            routeSource?.setGeoJson(empty)
+            routeStartSource?.setGeoJson(empty)
+            routeEndSource?.setGeoJson(empty)
+            routeArrowSource?.setGeoJson(empty)
+        } catch (_: Exception) { }
+    }
 
     private fun latestOfflineGpsPoint(): LatLng? {
         return try {
@@ -2037,10 +2113,11 @@ class MainActivity : Activity() {
         // Her manuel yürüyüşü geçmişte kalıcı olarak tut.
         prefs.edit().putString("walk_history", history.toString()).commit()
 
-        isSavedRouteSelected = points.length() >= 2
-        if (points.length() >= 2) {
-            drawRoutePoints(points, true)
-        }
+        // Tamamlanan yürüyüş geçmişe kaydedilir; canlı harita temizlenir.
+        isSavedRouteSelected = false
+        displayedRouteSessionDate = -1L
+        prefs.edit().putBoolean("hide_live_route", true).apply()
+        clearRouteFromMap()
         displayedRouteSessionDate = manualStartTimeMillis
         val durationLabel = String.format(Locale("tr", "TR"), "%02d:%02d:%02d",
             durationSeconds / 3600, (durationSeconds % 3600) / 60, durationSeconds % 60)
@@ -2089,6 +2166,7 @@ class MainActivity : Activity() {
             manualStartTimeMillis = System.currentTimeMillis()
             isSavedRouteSelected = false
             getSharedPreferences("AhmetWalk", MODE_PRIVATE).edit()
+                .putBoolean("hide_live_route", false)
                 .putBoolean("manual_walk_active", true)
                 .putLong("manual_walk_started_at", manualStartTimeMillis)
                 .putString("manual_route_points", "[]")
